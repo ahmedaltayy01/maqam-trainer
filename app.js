@@ -7,7 +7,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
   let ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
-  let trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
+  let track = Detector.tracker(), view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
 
   async function mic() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -31,9 +31,9 @@
     const msg = $('homeMsg');
     try { await mic(); } catch (e) { msg.textContent = micProblem(e); return; }
     $('findHome').disabled = true; msg.textContent = 'Listening. Hum one low, relaxed note.';
-    let got = [], prev = performance.now(), held = 0;
+    let got = [], prev = performance.now(), held = 0; const ear = Detector.tracker();
     const step = () => {
-      const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000), r = read(); prev = now;
+      const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000), r = ear.push(read(), now).pop() || {}; prev = now;
       if (r.hz) {
         const m = got.length ? Detector.median(got.slice(-30)) : r.hz;
         if (Math.abs(Detector.cents(r.hz, m)) < 90) { got.push(r.hz); held += dt; } else { got = [r.hz]; held = 0; }
@@ -88,13 +88,17 @@
     const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.lineCap = g.lineJoin = 'round';
-    const lo = lesson.steps ? -230 : -700, hi = lesson.steps ? 700 : 1300, y = (c) => H - 6 - (Math.max(lo, Math.min(hi, c)) - lo) / (hi - lo) * (H - 12);
+    // The chart stretches to fit the voice, so a high or low sound is never squashed against the edge.
+    const seen = (lesson.steps ? (attempt ? attempt.frames : []) : trail).map((f) => f.c);
+    const want = { lo: Math.min(lesson.steps ? -230 : -400, ...seen.map((c) => c - 120)), hi: Math.max(lesson.steps ? 700 : 900, ...seen.map((c) => c + 120)) };
+    view.lo += (want.lo - view.lo) * 0.15; view.hi += (want.hi - view.hi) * 0.15;
+    const lo = view.lo, hi = view.hi, y = (c) => H - 8 - (c - lo) / (hi - lo) * (H - 16);
     const line = (c, col, w, dash) => { g.beginPath(); g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; g.moveTo(4, y(c)); g.lineTo(W - 4, y(c)); g.stroke(); g.setLineDash([]); };
     const path = (pts, col, w) => { g.beginPath(); g.strokeStyle = col; g.lineWidth = w; let up = true; pts.forEach((p) => { if (!p) { up = true; return; } up ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); up = false; }); g.stroke(); };
     line(0, '#10262B', 2); g.fillStyle = '#10262B'; g.font = "500 14px 'Readex Pro', sans-serif"; g.textAlign = 'left'; g.fillText('Home', 6, y(0) + (lesson.steps ? Math.abs(y(Coach.TOLERANCE) - y(0)) + 17 : 20));
     if (!lesson.steps) {
-      [-500, 500, 1000].forEach((c) => line(c, '#D3DFE3', 1.5, [2, 7]));
-      const now = performance.now(), SPAN = 6000; path(trail.map((p) => p.c === null ? null : [W - 14 - (now - p.at) / SPAN * (W - 20), y(p.c)]), '#D2570A', 4);
+      for (let c = Math.ceil(lo / 500) * 500; c < hi; c += 500) if (c) line(c, '#D3DFE3', 1.5, [2, 7]);
+      const now = performance.now(), SPAN = 6000; const pts = []; trail.forEach((p, i) => { if (i && p.at - trail[i - 1].at > 150) pts.push(null); pts.push([W - 14 - (now - p.at) / SPAN * (W - 20), y(p.c)]); }); path(pts, '#D2570A', 4);
       return;
     }
     const total = Coach.duration(lesson.steps), used = attempt && attempt.frames.length ? attempt.frames[attempt.frames.length - 1].t : 0;
@@ -116,13 +120,14 @@
     requestAnimationFrame(loop);
     if ($('app').hidden) return;
     if (analyser) {
-      const r = read(), now = performance.now(), c = r.hz ? Detector.cents(r.hz, store.home) : null;
-      trail.push({ at: now, c }); while (trail.length && now - trail[0].at > 6200) trail.shift();
-      let word = r.hz ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : r.rms > 0.004 ? 'Sound, no clear pitch' : 'Quiet';
+      const r = read(), now = performance.now(), fresh = track.push(r, now).map((f) => ({ ...f, c: Detector.cents(f.hz, store.home) }));
+      trail.push(...fresh); while (trail.length && now - trail[0].at > 6200) trail.shift();
+      const tip = trail[trail.length - 1], c = tip && now - tip.at < 120 ? tip.c : null;
+      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : r.rms > 0.004 ? 'Sound, no clear pitch' : 'Quiet';
       if (busy === 'turn') {
-        if (c !== null) { if (!attempt.start) attempt.start = now; attempt.last = now; attempt.frames.push({ t: (now - attempt.start) / 1000, c, clear: r.clear, rms: r.rms }); }
-        const want = c === null || !attempt.start ? null : Coach.heightAt(lesson.steps, (now - attempt.start) / 1000);
-        if (want !== null && !hidden) word = c < want - 40 ? 'A little higher' : c > want + 40 ? 'A little lower' : 'Hold it there';
+        fresh.forEach((f) => { if (f.at < attempt.armed) return; if (!attempt.start) attempt.start = f.at; attempt.last = f.at; attempt.frames.push({ t: (f.at - attempt.start) / 1000, c: f.c, clear: f.clear, rms: f.rms }); });
+        const aim = c === null || !attempt.start ? null : Coach.heightAt(lesson.steps, (now - attempt.start) / 1000);
+        if (aim !== null && !hidden) word = c < aim - 40 ? 'A little higher' : c > aim + 40 ? 'A little lower' : 'Hold it there';
         if ((attempt.start && now - attempt.last > 900) || now - (attempt.start || attempt.armed) > (Coach.duration(lesson.steps) * 1.8 + 3) * 1000) finish();
       }
       if (busy !== 'listen') $('live').textContent = word; else $('live').textContent = '';
@@ -149,7 +154,7 @@
   }
   function choose(l) {
     stopSound(); if (busy === 'turn' && rec && rec.state !== 'inactive') rec.stop();
-    lesson = l; busy = ''; attempt = result = null; playAt = -1; lastUrl = null;
+    lesson = l; busy = ''; view = l.steps ? { lo: -230, hi: 700 } : { lo: -400, hi: 900 }; $('copyKey').hidden = !l.steps; attempt = result = null; playAt = -1; lastUrl = null;
     $('title').textContent = l.title; $('hint').textContent = l.hint;
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === l.mode));
     const box = $('lessons'); box.textContent = '';

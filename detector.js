@@ -45,16 +45,47 @@
     if (!peaks.length) return { hz: 0, clear: 0, rms };
     let top = 0;
     for (const p of peaks) top = Math.max(top, nsdf[p]);
-    const p = peaks.find((q) => nsdf[q] >= top * 0.9);
-    const a = nsdf[p - 1], b = nsdf[p], c = nsdf[p + 1], den = a - 2 * b + c;
-    const shift = den ? 0.5 * (a - c) / den : 0;
-    const clear = Math.min(1, b - 0.25 * (a - c) * shift);
-    return { hz: clear >= MIN_CLEAR ? sr / (p + shift) : 0, clear, rms };
+    const fine = (p) => {
+      const a = nsdf[p - 1], b = nsdf[p], c = nsdf[p + 1], den = a - 2 * b + c, shift = den ? 0.5 * (a - c) / den : 0;
+      return { hz: sr / (p + shift), s: Math.min(1, b - 0.25 * (a - c) * shift) };
+    };
+    const first = fine(peaks.find((q) => nsdf[q] >= top * 0.9));
+    if (first.s < MIN_CLEAR) return { hz: 0, clear: first.s, rms };
+    return { hz: first.hz, clear: first.s, rms, options: peaks.filter((q) => nsdf[q] >= top * 0.7).map(fine) };
   }
 
   const cents = (hz, home) => 1200 * Math.log2(hz / home);
   const median = (xs) => { const s = [...xs].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
 
-  const api = { detect, cents, median };
+  // Follows one voice through time. A single reading can slip to the octave above or below
+  // while the voice moves, so a sudden jump is held back until it has lasted long enough to be real.
+  // push() returns the readings to draw: usually one, none while a jump is in doubt, several once it is confirmed.
+  function tracker() {
+    let last = 0, lastAt = 0, pend = [], doubt = 0;
+    const gap = (a, b) => Math.abs(cents(a, b));
+    const reach = (ms) => Math.min(400, 60 + 6 * ms);       // how far a voice can move in that time
+    return {
+      push(r, now) {
+        if (last && now - lastAt > 250) { last = 0; doubt = 0; }
+        if (!r.hz) { if (pend.length && now - pend[pend.length - 1].at > 60) pend = []; return []; }
+        let hz = r.hz;
+        if (last && gap(hz, last) > reach(now - lastAt)) {
+          // Prefer a reading that carries on from where the voice was, unless the jump keeps insisting.
+          if (!doubt) doubt = now;
+          const near = r.options.reduce((x, o) => gap(o.hz, last) < gap(x.hz, last) ? o : x);
+          if (now - doubt < 180 && gap(near.hz, last) <= reach(now - lastAt)) hz = near.hz;
+        } else doubt = 0;
+        const f = { at: now, hz, clear: r.clear, rms: r.rms };
+        if (last && gap(hz, last) <= reach(now - lastAt)) { last = hz; lastAt = now; pend = []; return [f]; }
+        const prev = pend[pend.length - 1];
+        if (prev && gap(hz, prev.hz) <= reach(now - prev.at)) pend.push(f); else pend = [f];
+        const jump = last ? gap(hz, last) : 0, octave = [1200, 1902, 2400].some((o) => Math.abs(jump - o) < 120);
+        if (pend.length < 4 || now - pend[0].at < (octave ? 150 : 60)) return [];
+        const out = pend; pend = []; doubt = 0; last = hz; lastAt = now; return out;
+      }
+    };
+  }
+
+  const api = { detect, cents, median, tracker };
   if (typeof module !== 'undefined') module.exports = api; else root.Detector = api;
 })(this);

@@ -34,6 +34,28 @@ r = sing(by('hold'), (c) => c, 1, 0.2, 0.5); say(/last/.test(r.head), `ran out o
 r = sing(by('slide'), () => 0); say(r.score < 60 && /higher/.test(r.head), `never moved: ${r.score} ${r.head} ${r.errs}`);
 r = sing(by('slide'), (c) => c - 70 * (c / 500)); say(/higher/.test(r.head), `slightly low top: ${r.head} ${r.errs}`);
 say(!C.review([], by('hold')).ok, 'empty attempt handled');
+// Real voices slip at the moment they change pitch: weak first harmonic or uneven pulses for a few hundredths of a second.
+{
+  const steps = [0, 270, 480, 750, 1030, 1400, 700, 0], hold = 0.7, move = 0.07, n = Math.floor(steps.length * hold * SR), sig = new Float32Array(n); let ph = 0;
+  const at = (x) => { const i = Math.min(steps.length - 1, Math.floor(x / hold)), u = x - i * hold; return i && u < move ? steps[i - 1] + (steps[i] - steps[i - 1]) * u / move : steps[i]; };
+  for (let i = 0; i < n; i++) {
+    const x = i / SR, k = Math.floor(x / hold), u = x - k * hold, f = 110 * 2 ** (at(x) / 1200); ph += 2 * Math.PI * f / SR; let v = 0;
+    const thin = k % 2 && u < 0.09, rough = k && !(k % 2) && u < 0.09;
+    for (let h = 1; h <= 16; h++) v += Math.sin(ph * h) / h * (thin && h % 2 ? 0.12 : 1);
+    if (rough) v *= 1 + 0.75 * Math.sin(ph / 2);
+    sig[i] = 0.05 * (v + (Math.random() - 0.5) * 1.2);
+  }
+  const tr = D.tracker(), oldSlips = [], newSlips = []; let kept = 0, all = 0;
+  for (let i = 0; i + 2048 <= n; i += 800) {
+    const now = i / SR * 1000, r = D.detect(sig.subarray(i, i + 2048), SR); all++;
+    const off = (hz, ms) => Math.min(...[0, 10, 20, 30, 45].map((d) => Math.abs(D.cents(hz, 110) - at((ms + d) / 1000))));
+    if (r.hz && off(r.hz, now) > 250) oldSlips.push(i);
+    for (const f of tr.push(r, now)) { kept++; if (off(f.hz, f.at) > 250) newSlips.push(Math.round(f.at) + ':' + Math.round(D.cents(f.hz, 110))); }
+  }
+  say(oldSlips.length > 3, `test voice does make the raw detector slip: ${oldSlips.length} times`);
+  say(newSlips.length === 0, `tracker removes every slip: ${newSlips.length} left ${newSlips}`);
+  say(kept / all > 0.9, `tracker keeps the voice: ${Math.round(100 * kept / all)}% of readings`);
+}
 const t = process.hrtime.bigint(); const buf = voice(() => 130, 0.1, 0).subarray(0, 2048); for (let i = 0; i < 100; i++) D.detect(buf, SR);
 console.log('ms per reading', Number(process.hrtime.bigint() - t) / 1e8);
 console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);
