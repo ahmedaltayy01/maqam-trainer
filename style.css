@@ -1,0 +1,61 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#E9F0F2;color:#10262B;font-family:'Readex Pro',system-ui,sans-serif;font-size:16px;line-height:1.5}
+h1{margin:0;font-size:26px;line-height:1.25;font-weight:600}
+h2{margin:0;font-size:21px;line-height:1.3;font-weight:600}
+p{margin:0}
+button{font:500 15px 'Readex Pro',system-ui,sans-serif;min-height:48px;padding:0 18px;border-radius:14px;border:2px solid #1D4F91;background:transparent;color:#1D4F91;cursor:pointer}
+button:disabled{border-color:#A9BBC1;color:#5D7076;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #D2570A;outline-offset:2px}
+button.primary{background:#1D4F91;color:#fff;font-weight:600;font-size:17px;min-height:56px;border-radius:16px}
+button.primary.rec{background:#A84306;border-color:#A84306}
+button.plain{border:0;padding:0 8px}
+.small{font-size:14px;color:#45595E}
+.start{max-width:460px;margin:0 auto;padding:48px 20px;display:flex;flex-direction:column;gap:20px}
+.meter{height:14px;border-radius:7px;background:#D3DFE3;overflow:hidden}
+.meter span{display:block;height:100%;width:0;background:#D2570A}
+.app{max-width:1240px;margin:0 auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.tabs{display:flex;gap:4px;padding:4px;background:#D3DFE3;border-radius:16px;flex:0 1 auto}
+.tabs button{border:0;color:#10262B;min-height:44px;border-radius:12px;padding:0 14px}
+.tabs button[aria-pressed=true]{background:#10262B;color:#fff}
+.lessons{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:-3px}
+.lessons button{border-color:#A9BBC1;color:#10262B;white-space:nowrap;flex:none}
+.lessons button[aria-pressed=true]{border-color:#10262B;background:#fff}
+.cols{display:grid;gap:22px}
+.cols>section{min-width:0;display:flex;flex-direction:column;gap:14px}
+.hint{color:#45595E;margin-top:-10px}
+.card{background:#fff;border-radius:20px;padding:12px 14px 14px}
+#chart{display:block;width:100%;height:250px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#45595E}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend i{width:22px;border-radius:5px}
+.legend .ref{height:10px;background:#A9C6EA}.legend .you{height:4px;background:#D2570A}
+#live{margin-left:auto;color:#10262B;font-weight:500}
+.controls{display:grid;grid-template-columns:auto 1fr auto;gap:8px}
+.controls button{padding:0 14px}
+.controls .primary{grid-column:1/-1}
+dl{margin:0;background:#fff;border-radius:18px;padding:2px 18px}
+dl:empty{display:none}
+dl div{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid #D3DFE3}
+dl div:first-child{border:0}
+dd{margin:0;font-weight:600;text-align:right}
+dd.fix{color:#A84306}
+.check{display:flex;gap:10px;align-items:center;min-height:44px}
+.check input{width:20px;height:20px;accent-color:#1D4F91}
+@media(min-width:900px){
+  h1{font-size:32px}
+  .app{padding:28px 36px;gap:22px}
+  .cols{grid-template-columns:minmax(0,1fr) 330px;gap:32px}
+  #chart{height:400px}
+  .controls{display:flex}
+}
+/* On a phone the coach's words sit right under the line, above the buttons. */
+@media(max-width:899px){
+  .cols{display:flex;flex-direction:column;gap:14px}
+  .cols>section{display:contents}
+  #head,#body{order:1}
+  #body{margin-top:-8px}
+  .controls{order:2}
+  #facts,.check,#progress{order:3}
+}

@@ -1,0 +1,107 @@
+// Turns a recorded attempt into one clear correction. Pure functions, no page code.
+(function (root) {
+  const GLIDE = 0.28;          // seconds between steps in the model
+  const TOLERANCE = 40;        // how far off still counts as on it; the blue band is drawn this wide
+  const SHAKE_LIMIT = 22;      // spread of a held sound, above this we call it shaking
+  const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+
+  function timeline(steps) {
+    let t = 0;
+    return steps.map((s, i) => { const seg = { ...s, i, from: t, to: t + s.d }; t = seg.to + GLIDE; return seg; });
+  }
+  const duration = (steps) => { const l = timeline(steps); return l[l.length - 1].to; };
+
+  function heightAt(steps, t) {
+    const line = timeline(steps);
+    for (let i = 0; i < line.length; i++) {
+      if (t <= line[i].to) return line[i].c;
+      const nx = line[i + 1];
+      if (nx && t < nx.from) { const x = (t - line[i].to) / GLIDE; return line[i].c + (nx.c - line[i].c) * x * x * (3 - 2 * x); }
+    }
+    return line[line.length - 1].c;
+  }
+
+  // Remove single frame jumps (a detector slip) with a running median of five.
+  function smooth(frames) {
+    return frames.map((f, i) => ({ ...f, c: med(frames.slice(Math.max(0, i - 2), i + 3).map((g) => g.c)) }));
+  }
+
+  // Time warping: pairs each moment of the voice with the matching moment of the model,
+  // so going slower or faster than the model is not marked as a wrong height.
+  function align(user, ref) {
+    const n = user.length, m = ref.length, D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(Infinity));
+    D[0][0] = 0;
+    const cost = (i, j) => Math.min(300, Math.abs(user[i] - ref[j])) + 60 * Math.abs(i / n - j / m);
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = cost(i - 1, j - 1) + Math.min(D[i - 1][j - 1], D[i - 1][j] + 2, D[i][j - 1] + 2);
+    const pairs = [];
+    for (let i = n, j = m; i > 0 && j > 0;) {
+      pairs.push([i - 1, j - 1]);
+      const a = D[i - 1][j - 1], b = D[i - 1][j], c = D[i][j - 1];
+      if (a <= b && a <= c) { i--; j--; } else if (b <= c) i--; else j--;
+    }
+    return pairs.reverse();
+  }
+
+  function spread(fr) {
+    // Spread around a straight line, so a slow drift is not mistaken for shaking.
+    const n = fr.length; if (n < 8) return 0;
+    let mt = 0, mc = 0; for (const f of fr) { mt += f.t; mc += f.c; } mt /= n; mc /= n;
+    let a = 0, b = 0; for (const f of fr) { a += (f.t - mt) * (f.c - mc); b += (f.t - mt) ** 2; }
+    const k = b ? a / b : 0;
+    return Math.sqrt(fr.reduce((s, f) => s + (f.c - mc - k * (f.t - mt)) ** 2, 0) / n);
+  }
+
+  // frames: [{ t, c, clear, rms }] voiced frames only, t from the first sound.
+  function review(raw, lesson) {
+    const total = duration(lesson.steps);
+    if (raw.length < 20 || raw[raw.length - 1].t < 0.6) return { ok: false, head: 'I could not hear enough', body: 'Move a little closer to the microphone and give one steady aah.', score: 0 };
+    const frames = smooth(raw), N = 120, last = frames[frames.length - 1].t;
+    const pick = []; let k = 0;
+    for (let i = 0; i < N; i++) { const t = last * i / (N - 1); while (k < frames.length - 1 && frames[k].t < t) k++; pick.push(frames[k]); }
+    const refT = Array.from({ length: N }, (_, j) => total * j / (N - 1));
+    const pairs = align(pick.map((f) => f.c), refT.map((t) => heightAt(lesson.steps, t)));
+
+    const segs = timeline(lesson.steps).map((s) => {
+      const idx = pairs.filter(([, j]) => refT[j] >= s.from && refT[j] <= s.to).map(([i]) => pick[i].t);
+      const a = Math.min(...idx), b = Math.max(...idx), pad = (b - a) * 0.2;
+      const fr = frames.filter((f) => f.t >= a + pad && f.t <= b - pad * 0.5);
+      return { ...s, a, b, held: b - a, err: med((fr.length ? fr : frames.filter((f) => f.t >= a && f.t <= b)).map((f) => f.c)) - s.c, shake: spread(fr) };
+    });
+    const worst = segs.reduce((x, s) => Math.abs(s.err) > Math.abs(x.err) ? s : x);
+    const shaky = segs.reduce((x, s) => s.shake > x.shake ? s : x);
+    const end = segs[segs.length - 1];
+    const loud = frames.map((f) => 20 * Math.log10(f.rms)), ml = loud.reduce((a, b) => a + b, 0) / loud.length;
+    const uneven = Math.sqrt(loud.reduce((s, x) => s + (x - ml) ** 2, 0) / loud.length);
+    const clear = frames.reduce((s, f) => s + f.clear, 0) / frames.length;
+    const near = segs.filter((s) => Math.abs(s.err) <= TOLERANCE).length;
+    const score = Math.round(100 * segs.reduce((s, x) => s + Math.max(0, 1 - Math.max(0, Math.abs(x.err) - 15) / 150), 0) / segs.length * (shaky.shake > SHAKE_LIMIT ? 0.85 : 1));
+
+    const facts = {
+      height: near === segs.length ? 'On it' : (worst.err < 0 ? 'Low on ' : 'High on ') + worst.name,
+      steady: shaky.shake < 12 ? 'Very steady' : shaky.shake <= SHAKE_LIMIT ? 'Steady' : 'Shaking on ' + shaky.name,
+      tone: clear > 0.97 ? 'Clear' : clear > 0.92 ? 'A little rough' : 'Rough or breathy',
+      breath: last >= total * 0.75 ? 'Lasted' : 'Ran short',
+      volume: uneven < 4 ? 'Even' : 'Uneven'
+    };
+    let head, body, mark = null;
+    if (Math.abs(worst.err) > TOLERANCE) {
+      const low = worst.err < 0, i = worst.i, much = Math.abs(worst.err) > 120 ? 'a lot ' : 'a little ';
+      mark = { a: worst.a, b: worst.b, text: low ? 'Too low' : 'Too high' };
+      if (worst.name === 'the leap' && low) { head = 'Make the leap wider'; body = 'Your jump stopped ' + much + 'short. Hum the small step, then throw the sound further up without getting louder.'; }
+      else if (worst.name === 'the small step' && !low) { head = 'Make the first step smaller'; body = 'You climbed ' + much + 'too far. Stay so close to home that it almost feels like you did not move.'; }
+      else if (worst.name === 'home') { head = i === 0 ? 'Find home before you move' : 'Land back on home'; body = low ? 'You were ' + much + 'under it. Listen to home once more, hum it, then open to aah.' : 'You were ' + much + 'above it. Relax the throat and let the sound settle down.'; }
+      else { head = low ? 'Reach a little higher' : 'Come down a little'; body = 'On ' + worst.name + ' you were ' + much + (low ? 'low. Think of the sound going forward and up, and keep the same volume.' : 'high. Slide more slowly and stop as soon as it matches.'); }
+    } else if (shaky.shake > SHAKE_LIMIT) {
+      head = 'Right height, now steady it'; mark = { a: shaky.a, b: shaky.b, text: 'Shaking' };
+      body = 'Your voice shook on ' + shaky.name + '. Take a lower breath, use less volume, and let the air run evenly.';
+    } else if (last < total * 0.75) {
+      head = 'Right height, now make it last'; body = 'The sound stopped early. Breathe in slowly first and start more quietly, so the air reaches the end.';
+    } else if (uneven >= 4) {
+      head = 'Good height and steady'; body = 'Your volume moved around. Keep it as quiet at the top as it was at home.';
+    } else { head = 'That was right'; body = 'You matched every step and held it steady. Now hide the line and let your ear do the work.'; }
+    return { ok: true, head, body, mark, facts, score, shake: Math.round(shaky.shake), clear: +clear.toFixed(3), errs: segs.map((s) => Math.round(s.err)), seconds: +last.toFixed(1) };
+  }
+
+  const api = { timeline, duration, heightAt, review, TOLERANCE };
+  if (typeof module !== 'undefined') module.exports = api; else root.Coach = api;
+})(this);

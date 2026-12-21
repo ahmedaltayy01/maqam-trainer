@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maqam trainer</title>
+<meta name="theme-color" content="#E9F0F2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="start" class="start">
+  <h1>Let's find your home</h1>
+  <p>Home is the sound you start from and come back to. Everything the coach teaches is measured from it, so it should be easy for you to hold.</p>
+  <button id="findHome" class="primary" type="button">Turn on the microphone</button>
+  <div class="meter" aria-hidden="true"><span id="homeBar"></span></div>
+  <p id="homeMsg" aria-live="polite">When it is on, hum one low, relaxed note for three seconds.</p>
+  <p class="small">Your recordings stay on this device. Stop if your throat hurts, and see your GP if you have been hoarse for more than three weeks.</p>
+</main>
+
+<main id="app" class="app" hidden>
+  <header>
+    <div class="tabs" role="group" aria-label="Mode">
+      <button type="button" data-mode="lab">Pitch Lab</button>
+      <button type="button" data-mode="hijaz">Hijaz Coach</button>
+    </div>
+    <button type="button" id="reHome" class="plain">Change home</button>
+  </header>
+  <div id="lessons" class="lessons" role="group" aria-label="Lesson"></div>
+  <div class="cols">
+    <section>
+      <h1 id="title"></h1>
+      <p id="hint" class="hint"></p>
+      <div class="card">
+        <canvas id="chart" role="img" aria-label="Your pitch line beside the line to copy"></canvas>
+        <div class="legend"><span><i class="ref"></i>Copy this</span><span><i class="you"></i>Your voice</span><span id="live" aria-live="off"></span></div>
+      </div>
+      <div id="controls" class="controls">
+        <button type="button" id="turn" class="primary">Your turn</button>
+        <button type="button" id="listen">Listen</button>
+        <button type="button" id="replay" disabled>Hear my last try</button>
+        <button type="button" id="hide" aria-pressed="false">Hide line</button>
+      </div>
+    </section>
+    <section class="coach" aria-live="polite">
+      <h2 id="head"></h2>
+      <p id="body"></p>
+      <dl id="facts"></dl>
+      <label class="check"><input type="checkbox" id="speak"> Read the coaching aloud</label>
+      <p id="progress" class="small"></p>
+    </section>
+  </div>
+</main>
+<script src="detector.js"></script>
+<script src="data.js"></script>
+<script src="coach.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
