@@ -7,7 +7,7 @@
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
   let room = 0.01, loud = 0, ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
-  let track = Detector.tracker(), view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
+  let track = Detector.tracker(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
 
   async function mic() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -15,7 +15,7 @@
     if (stream && stream.getAudioTracks()[0].readyState === 'live') return;
     // Phone clean up filters bend pitch and volume, so ask for the raw microphone.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; buf = new Float32Array(4096); track = Detector.tracker();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; buf = new Float32Array(4096); track = Detector.tracker(); air = Detector.airMeter();
     ctx.createMediaStreamSource(stream).connect(analyser);
   }
   function micProblem(e) {
@@ -70,7 +70,7 @@
   async function turn() {
     if (busy === 'turn') { finish(); return; }
     stopSound(); try { await mic(); } catch (e) { say('Microphone needed', micProblem(e)); return; }
-    busy = 'turn'; result = null; playAt = -1; attempt = { start: 0, last: 0, armed: performance.now(), frames: [] };
+    busy = 'turn'; result = null; playAt = -1; attempt = { start: 0, last: 0, armed: performance.now(), frames: [], airs: [] };
     say('Go when you are ready', 'The line starts with your first sound and stops when you do.'); buttons();
     try { const chunks = []; rec = new MediaRecorder(stream); rec.ondataavailable = (e) => chunks.push(e.data); rec.onstop = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })); buttons(); }; rec.start(); } catch (e) { rec = null; }
   }
@@ -122,10 +122,23 @@
     const lo = view.lo, hi = view.hi, y = (c) => H - 8 - (c - lo) / (hi - lo) * (H - 16);
     const line = (c, col, w, dash) => { g.beginPath(); g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w; g.moveTo(4, y(c)); g.lineTo(W - 4, y(c)); g.stroke(); g.setLineDash([]); };
     const path = (pts, col, w) => { g.beginPath(); g.strokeStyle = col; g.lineWidth = w; let up = true; pts.forEach((p) => { if (!p) { up = true; return; } up ? g.moveTo(p[0], p[1]) : g.lineTo(p[0], p[1]); up = false; }); g.stroke(); };
+    // Joins the pitch across a letter that has none: dotted, so it is never mistaken for a sung pitch.
+    const bridge = (p, q) => { g.beginPath(); g.setLineDash([1, 8]); g.strokeStyle = '#D2570A'; g.lineWidth = 4; g.moveTo(...p); g.lineTo(...q); g.stroke(); g.setLineDash([]); };
+    // pts: [time in ms, height]; hiss: times of air. Breaks longer than a letter stay empty unless air was heard in them.
+    const voiceLine = (pts, hiss, X) => {
+      const out = []; let prev = null; const heard = (a, b) => hiss.filter((t) => t > a && t < b).length * 16 > (b - a) * 0.35;
+      pts.forEach((p) => {
+        if (prev && p[0] - prev[0] > 110) { out.push(null); if (p[0] - prev[0] < 420 || heard(prev[0], p[0])) bridge([X(prev[0]), y(prev[1])], [X(p[0]), y(p[1])]); }
+        out.push([X(p[0]), y(p[1])]); prev = p;
+      });
+      const tail = hiss.filter((t) => !prev || t > prev[0] + 60);
+      if (tail.length > 3) { const h = prev ? prev[1] : 0, from = prev && tail[0] - prev[0] < 200 ? prev[0] : tail[0]; if (heard(tail[0] - 1, tail[tail.length - 1])) bridge([X(from), y(h)], [X(tail[tail.length - 1]), y(h)]); }
+      path(out, '#D2570A', 4);
+    };
     line(0, '#10262B', 2); g.fillStyle = '#10262B'; g.font = "500 14px 'Readex Pro', sans-serif"; g.textAlign = 'left'; g.fillText('Home', 6, y(0) + (lesson.steps ? Math.abs(y(Coach.TOLERANCE) - y(0)) + 17 : 20));
     if (!lesson.steps) {
       for (let c = Math.ceil(lo / 500) * 500; c < hi; c += 500) if (c) line(c, '#D3DFE3', 1.5, [2, 7]);
-      const now = performance.now(), SPAN = 6000; const pts = []; trail.forEach((p, i) => { if (i && p.at - trail[i - 1].at > 260) pts.push(null); pts.push([W - 14 - (now - p.at) / SPAN * (W - 20), y(p.c)]); }); path(pts, '#D2570A', 4);
+      const now = performance.now(), SPAN = 6000; voiceLine(trail.map((p) => [p.at, p.c]), airs, (t) => W - 14 - (now - t) / SPAN * (W - 20));
       return;
     }
     const total = Coach.duration(lesson.steps), used = attempt && attempt.frames.length ? attempt.frames[attempt.frames.length - 1].t : 0;
@@ -140,7 +153,7 @@
       for (let t = 0; t <= Math.min(total, until); t += 0.02) pts.push([x(t), y(Coach.heightAt(lesson.steps, t))]);
       path(pts, '#A9C6EA', Math.abs(y(Coach.TOLERANCE) - y(-Coach.TOLERANCE))); path(pts, '#1D4F91', 2.5);
     }
-    if (attempt) { let prev = 0; const pts = []; attempt.frames.forEach((f) => { if (f.t - prev > 0.26) pts.push(null); pts.push([x(f.t), y(f.c)]); prev = f.t; }); path(pts, '#D2570A', 4); }
+    if (attempt) voiceLine(attempt.frames.map((f) => [f.t * 1000, f.c]), attempt.airs.map((t) => t * 1000), (t) => x(t / 1000));
   }
 
   function loop() {
@@ -152,9 +165,11 @@
       room = Math.min(room * 1.0005 + 1e-7, Math.max(r.rms, 1e-5));
       const db = 20 * Math.log10(Math.max(r.rms, 1e-5)); loud += (Math.max(0, Math.min(100, (db + 72) * 1.8)) - loud) * 0.3; $('level').style.width = loud + '%';
       const tip = trail[trail.length - 1], c = tip && now - tip.at < 120 ? tip.c : null;
-      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : r.rms > Math.max(0.0008, room * 5) ? 'Sound, no clear pitch' : 'Quiet';
+      const hiss = air(buf.subarray(4096 - 1024)) && c === null; if (hiss) airs.push(now); while (airs.length && now - airs[0] > 6200) airs.shift();
+      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : hiss ? 'Air, no pitch' : r.rms > Math.max(0.0008, room * 5) ? 'Sound, no clear pitch' : 'Quiet';
       if (busy === 'turn') {
         fresh.forEach((f) => { if (f.at < attempt.armed) return; if (!attempt.start) attempt.start = f.at; attempt.last = f.at; attempt.frames.push({ t: (f.at - attempt.start) / 1000, c: f.c, clear: f.clear, rms: f.rms }); });
+        if (hiss && attempt.start) { attempt.last = now; attempt.airs.push((now - attempt.start) / 1000); }
         const aim = c === null || !attempt.start ? null : Coach.heightAt(lesson.steps, (now - attempt.start) / 1000);
         if (aim !== null && !hidden) word = c < aim - 40 ? 'A little higher' : c > aim + 40 ? 'A little lower' : 'Hold it there';
         if ((attempt.start && now - attempt.last > 900) || now - (attempt.start || attempt.armed) > (Coach.duration(lesson.steps) * 1.8 + 3) * 1000) finish();
@@ -183,13 +198,13 @@
   }
   function choose(l) {
     stopSound(); if (busy === 'turn' && rec && rec.state !== 'inactive') rec.stop();
-    lesson = l; busy = ''; view = l.steps ? { lo: -230, hi: 700 } : { lo: -400, hi: 900 }; $('copyKey').hidden = !l.steps; $('sampleBox').hidden = !!l.steps; attempt = result = null; playAt = -1; lastUrl = null;
+    lesson = l; busy = ''; view = l.steps ? { lo: -230, hi: 700 } : { lo: -400, hi: 900 }; $('copyKey').hidden = !l.steps; $('sampleBox').hidden = !!l.steps; airs = []; attempt = result = null; playAt = -1; lastUrl = null;
     $('title').textContent = l.title; $('hint').textContent = l.hint;
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === l.mode));
     const box = $('lessons'); box.textContent = '';
     ALL.filter((x) => x.mode === l.mode).forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = x.title; b.setAttribute('aria-pressed', x === l); b.onclick = () => choose(x); box.append(b); });
     if (l.steps) say('Listen, then copy', 'Press Listen to hear it. Then press Your turn and copy it on an open aah.');
-    else say('This is your detector', 'Hold an open sound like aah, eeh or mmm and watch how level the line stays. Letters made only of air, like س and ف, have no pitch, so they leave a gap.');
+    else say('This is your detector', 'Hold an open sound like aah, eeh or mmm and watch how level the line stays. Letters with no pitch of their own, like ف and ق, show as dots, and the line picks up again on the vowel.');
     buttons(); progress();
   }
   async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson); }

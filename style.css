@@ -33,7 +33,7 @@ header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-i
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#45595E}
 .legend span{display:flex;align-items:center;gap:8px}
 .legend i{width:22px;border-radius:5px}
-.legend .ref{height:10px;background:#A9C6EA}.legend .you{height:4px;background:#D2570A}
+.legend .ref{height:10px;background:#A9C6EA}.legend .air{height:0;border-top:4px dotted #D2570A;border-radius:0}.legend .you{height:4px;background:#D2570A}
 #live{margin-left:auto;color:#10262B;font-weight:500}
 .controls{display:grid;grid-template-columns:auto 1fr auto;gap:8px}
 .controls button{padding:0 14px}

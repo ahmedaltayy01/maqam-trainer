@@ -57,6 +57,17 @@
     return { hz: first.hz, clear: first.s, rms, options: peaks.filter((q) => nsdf[q] >= top * 0.6).map(fine) };
   }
 
+  // Air sounds (faa, seen, sheen) carry no pitch, but they hiss. Hiss is measured on the raw sound,
+  // because the pitch filter removes it. floor follows the quietest recent moment in the room.
+  function airMeter() {
+    let floor = 0.01;
+    return (buf) => {
+      let e = 0; for (let i = 1; i < buf.length; i++) { const d = buf[i] - buf[i - 1]; e += d * d; }
+      const h = Math.sqrt(e / buf.length); floor = Math.min(floor * 1.0005 + 1e-8, Math.max(h, 1e-6));
+      return h > floor * 2.2;
+    };
+  }
+
   const cents = (hz, home) => 1200 * Math.log2(hz / home);
   const median = (xs) => { const s = [...xs].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
 
@@ -91,6 +102,6 @@
     };
   }
 
-  const api = { detect, cents, median, tracker, WINDOW };
+  const api = { detect, cents, median, tracker, airMeter, WINDOW };
   if (typeof module !== 'undefined') module.exports = api; else root.Detector = api;
 })(this);
