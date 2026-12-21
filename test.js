@@ -1,7 +1,7 @@
 // node test.js : checks the detector and the coach on made up voices with known answers.
 const D = require('./detector.js'), C = require('./coach.js'), L = require('./data.js');
 let bad = 0; const say = (ok, m) => { if (!ok) bad++; console.log((ok ? 'pass ' : 'FAIL ') + m); };
-const SR = 48000, HOME = 130;
+const W = D.WINDOW, SR = 48000, HOME = 130;
 // A voice: 18 harmonics shaped like an open vowel, with breath noise.
 function voice(hzAt, secs, noise) {
   const n = Math.floor(secs * SR), out = new Float32Array(n); let ph = 0;
@@ -14,7 +14,7 @@ function voice(hzAt, secs, noise) {
 }
 function frames(sig) {
   const fr = []; let t0 = -1;
-  for (let i = 0; i + 2048 <= sig.length; i += 800) { const r = D.detect(sig.subarray(i, i + 2048), SR); if (r.hz) { const t = i / SR; if (t0 < 0) t0 = t; fr.push({ t: t - t0, c: D.cents(r.hz, HOME), clear: r.clear, rms: r.rms }); } }
+  for (let i = 0; i + W <= sig.length; i += 800) { const r = D.detect(sig.subarray(i, i + W), SR); if (r.hz) { const t = i / SR; if (t0 < 0) t0 = t; fr.push({ t: t - t0, c: D.cents(r.hz, HOME), clear: r.clear, rms: r.rms }); } }
   return fr;
 }
 for (const noise of [0, 0.3, 0.8]) for (const hz of [85, 110, 146.8, 196, 262, 330]) {
@@ -46,9 +46,9 @@ say(!C.review([], by('hold')).ok, 'empty attempt handled');
     sig[i] = 0.05 * (v + (Math.random() - 0.5) * 1.2);
   }
   const tr = D.tracker(), oldSlips = [], newSlips = []; let kept = 0, all = 0;
-  for (let i = 0; i + 2048 <= n; i += 800) {
-    const now = i / SR * 1000, r = D.detect(sig.subarray(i, i + 2048), SR); all++;
-    const off = (hz, ms) => Math.min(...[0, 10, 20, 30, 45].map((d) => Math.abs(D.cents(hz, 110) - at((ms + d) / 1000))));
+  for (let i = 0; i + W <= n; i += 800) {
+    const now = i / SR * 1000, r = D.detect(sig.subarray(i, i + W), SR); all++;
+    const off = (hz, ms) => Math.min(...[0, 10, 20, 30, 45, 60].map((d) => Math.abs(D.cents(hz, 110) - at((ms + d) / 1000))));
     if (r.hz && off(r.hz, now) > 250) oldSlips.push(i);
     for (const f of tr.push(r, now)) { kept++; if (off(f.hz, f.at) > 250) newSlips.push(Math.round(f.at) + ':' + Math.round(D.cents(f.hz, 110))); }
   }

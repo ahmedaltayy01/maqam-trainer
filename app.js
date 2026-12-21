@@ -6,7 +6,7 @@
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
-  let ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
+  let room = 0.01, loud = 0, ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
   let track = Detector.tracker(), view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
 
   async function mic() {
@@ -15,7 +15,7 @@
     if (stream && stream.getAudioTracks()[0].readyState === 'live') return;
     // Phone clean up filters bend pitch and volume, so ask for the raw microphone.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    analyser = ctx.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(2048);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; buf = new Float32Array(4096); track = Detector.tracker();
     ctx.createMediaStreamSource(stream).connect(analyser);
   }
   function micProblem(e) {
@@ -24,7 +24,7 @@
     if (e && e.name === 'NotFoundError') return 'No microphone was found. Plug one in or switch it on, then try again.';
     return 'The microphone did not start. Close other apps that are using it, then try again.';
   }
-  const read = () => { analyser.getFloatTimeDomainData(buf); return Detector.detect(buf, ctx.sampleRate); };
+  const read = () => { analyser.getFloatTimeDomainData(buf); return Detector.detect(buf.subarray(4096 - Detector.WINDOW), ctx.sampleRate); };
 
   // ---- Finding home
   $('findHome').onclick = async () => {
@@ -82,6 +82,33 @@
     buttons(); progress();
   }
 
+  // ---- A short raw recording the learner can choose to send for tuning. It stays on the device until shared.
+  let sample = null;
+  $('sample').onclick = async () => {
+    const b = $('sample'), note = $('sampleNote');
+    if (sample) {
+      const file = sample; let shared = false;
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); shared = true; } catch (e) { if (e.name === 'AbortError') return; } }
+      if (!shared) { const l = document.createElement('a'); l.href = URL.createObjectURL(file); l.download = file.name; l.click(); }
+      sample = null; b.textContent = 'Record a 10 second sample'; note.textContent = 'Saved. You can record another one.'; return;
+    }
+    try { await mic(); } catch (e) { note.textContent = micProblem(e); return; }
+    const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1), parts = [], need = Math.ceil(ctx.sampleRate * 10 / 4096);
+    b.disabled = true;
+    node.onaudioprocess = (e) => {
+      parts.push(new Float32Array(e.inputBuffer.getChannelData(0))); b.textContent = 'Recording, ' + Math.max(0, Math.ceil((need - parts.length) * 4096 / ctx.sampleRate)) + ' seconds left';
+      if (parts.length < need) return;
+      node.onaudioprocess = null; src.disconnect(); node.disconnect();
+      const n = need * 4096, d = new DataView(new ArrayBuffer(44 + n * 4)), w = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))), sr = ctx.sampleRate;
+      w(0, 'RIFF'); d.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 3, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, sr * 4, true); d.setUint16(32, 4, true); d.setUint16(34, 32, true); w(36, 'data'); d.setUint32(40, n * 4, true);
+      parts.forEach((p, i) => p.forEach((v, j) => d.setFloat32(44 + (i * 4096 + j) * 4, v, true)));
+      const s = stream.getAudioTracks()[0].getSettings(), f = (v) => v === undefined ? 'x' : +v;
+      sample = new File([d], 'maqam_sample_e' + f(s.echoCancellation) + '_n' + f(s.noiseSuppression) + '_g' + f(s.autoGainControl) + '.wav', { type: 'audio/wav' });
+      b.disabled = false; b.textContent = 'Save or share the sample'; note.textContent = 'Recorded. It is only on this device until you share it.';
+    };
+    src.connect(node); node.connect(ctx.destination);
+  };
+
   // ---- Drawing
   const cv = $('chart'), g = cv.getContext('2d');
   function draw() {
@@ -98,7 +125,7 @@
     line(0, '#10262B', 2); g.fillStyle = '#10262B'; g.font = "500 14px 'Readex Pro', sans-serif"; g.textAlign = 'left'; g.fillText('Home', 6, y(0) + (lesson.steps ? Math.abs(y(Coach.TOLERANCE) - y(0)) + 17 : 20));
     if (!lesson.steps) {
       for (let c = Math.ceil(lo / 500) * 500; c < hi; c += 500) if (c) line(c, '#D3DFE3', 1.5, [2, 7]);
-      const now = performance.now(), SPAN = 6000; const pts = []; trail.forEach((p, i) => { if (i && p.at - trail[i - 1].at > 150) pts.push(null); pts.push([W - 14 - (now - p.at) / SPAN * (W - 20), y(p.c)]); }); path(pts, '#D2570A', 4);
+      const now = performance.now(), SPAN = 6000; const pts = []; trail.forEach((p, i) => { if (i && p.at - trail[i - 1].at > 260) pts.push(null); pts.push([W - 14 - (now - p.at) / SPAN * (W - 20), y(p.c)]); }); path(pts, '#D2570A', 4);
       return;
     }
     const total = Coach.duration(lesson.steps), used = attempt && attempt.frames.length ? attempt.frames[attempt.frames.length - 1].t : 0;
@@ -113,7 +140,7 @@
       for (let t = 0; t <= Math.min(total, until); t += 0.02) pts.push([x(t), y(Coach.heightAt(lesson.steps, t))]);
       path(pts, '#A9C6EA', Math.abs(y(Coach.TOLERANCE) - y(-Coach.TOLERANCE))); path(pts, '#1D4F91', 2.5);
     }
-    if (attempt) { let prev = 0; const pts = []; attempt.frames.forEach((f) => { if (f.t - prev > 0.15) pts.push(null); pts.push([x(f.t), y(f.c)]); prev = f.t; }); path(pts, '#D2570A', 4); }
+    if (attempt) { let prev = 0; const pts = []; attempt.frames.forEach((f) => { if (f.t - prev > 0.26) pts.push(null); pts.push([x(f.t), y(f.c)]); prev = f.t; }); path(pts, '#D2570A', 4); }
   }
 
   function loop() {
@@ -122,8 +149,10 @@
     if (analyser) {
       const r = read(), now = performance.now(), fresh = track.push(r, now).map((f) => ({ ...f, c: Detector.cents(f.hz, store.home) }));
       trail.push(...fresh); while (trail.length && now - trail[0].at > 6200) trail.shift();
+      room = Math.min(room * 1.0005 + 1e-7, Math.max(r.rms, 1e-5));
+      const db = 20 * Math.log10(Math.max(r.rms, 1e-5)); loud += (Math.max(0, Math.min(100, (db + 72) * 1.8)) - loud) * 0.3; $('level').style.width = loud + '%';
       const tip = trail[trail.length - 1], c = tip && now - tip.at < 120 ? tip.c : null;
-      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : r.rms > 0.004 ? 'Sound, no clear pitch' : 'Quiet';
+      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : r.rms > Math.max(0.0008, room * 5) ? 'Sound, no clear pitch' : 'Quiet';
       if (busy === 'turn') {
         fresh.forEach((f) => { if (f.at < attempt.armed) return; if (!attempt.start) attempt.start = f.at; attempt.last = f.at; attempt.frames.push({ t: (f.at - attempt.start) / 1000, c: f.c, clear: f.clear, rms: f.rms }); });
         const aim = c === null || !attempt.start ? null : Coach.heightAt(lesson.steps, (now - attempt.start) / 1000);
@@ -154,13 +183,13 @@
   }
   function choose(l) {
     stopSound(); if (busy === 'turn' && rec && rec.state !== 'inactive') rec.stop();
-    lesson = l; busy = ''; view = l.steps ? { lo: -230, hi: 700 } : { lo: -400, hi: 900 }; $('copyKey').hidden = !l.steps; attempt = result = null; playAt = -1; lastUrl = null;
+    lesson = l; busy = ''; view = l.steps ? { lo: -230, hi: 700 } : { lo: -400, hi: 900 }; $('copyKey').hidden = !l.steps; $('sampleBox').hidden = !!l.steps; attempt = result = null; playAt = -1; lastUrl = null;
     $('title').textContent = l.title; $('hint').textContent = l.hint;
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === l.mode));
     const box = $('lessons'); box.textContent = '';
     ALL.filter((x) => x.mode === l.mode).forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = x.title; b.setAttribute('aria-pressed', x === l); b.onclick = () => choose(x); box.append(b); });
     if (l.steps) say('Listen, then copy', 'Press Listen to hear it. Then press Your turn and copy it on an open aah.');
-    else say('This is your detector', 'Hold one sound and watch how level the line stays. Then slide up and down and see it move.');
+    else say('This is your detector', 'Hold an open sound like aah, eeh or mmm and watch how level the line stays. Letters made only of air, like س and ف, have no pitch, so they leave a gap.');
     buttons(); progress();
   }
   async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson); }

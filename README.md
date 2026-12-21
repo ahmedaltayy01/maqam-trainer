@@ -10,7 +10,7 @@ Personal web app that trains the voice and coaches Quranic maqamat by ear. Built
 - Main reciter: Yasser al-Dossari. Clips load from the learner's own device and never go in this repository.
 
 ## Files
-detector.js pitch and voice detector. coach.js scoring and advice. data.js lessons. app.js page. test.js run with node. e2e.py full browser test (python3 e2e.py URL). build.py makes one file for testing offline.
+detector.js pitch and voice detector. coach.js scoring and advice. data.js lessons. app.js page. test.js and hold_test.js run with node. e2e.py full browser test (python3 e2e.py URL). build.py makes one file for testing offline.
 
 ## Sprints
 1. DONE: detector, home, listen and copy, coach, replay, hidden line, saved tries. Hijaz only.
@@ -18,4 +18,4 @@ detector.js pitch and voice detector. coach.js scoring and advice. data.js lesso
 3. Ear training, daily plan. 4. al-Fatiha murattal with madd timing. Then Kurd, then the rest.
 
 ## To tune on a real voice
-coach.js: TOLERANCE 40, SHAKE_LIMIT 22, tone limits 0.97 and 0.92, volume 4. These are starting guesses.
+coach.js: TOLERANCE 40, SHAKE_LIMIT 19, tone limits 0.97 and 0.92, volume 4. These are starting guesses.

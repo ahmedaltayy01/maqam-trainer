@@ -2,7 +2,7 @@
 (function (root) {
   const GLIDE = 0.28;          // seconds between steps in the model
   const TOLERANCE = 40;        // how far off still counts as on it; the blue band is drawn this wide
-  const SHAKE_LIMIT = 22;      // spread of a held sound, above this we call it shaking
+  const SHAKE_LIMIT = 19;      // spread of a held sound, above this we call it shaking
   const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
   function timeline(steps) {
@@ -78,7 +78,7 @@
 
     const facts = {
       height: near === segs.length ? 'On it' : (worst.err < 0 ? 'Low on ' : 'High on ') + worst.name,
-      steady: shaky.shake < 12 ? 'Very steady' : shaky.shake <= SHAKE_LIMIT ? 'Steady' : 'Shaking on ' + shaky.name,
+      steady: shaky.shake < 10 ? 'Very steady' : shaky.shake <= SHAKE_LIMIT ? 'Steady' : 'Shaking on ' + shaky.name,
       tone: clear > 0.97 ? 'Clear' : clear > 0.92 ? 'A little rough' : 'Rough or breathy',
       breath: last >= total * 0.75 ? 'Lasted' : 'Ran short',
       volume: uneven < 4 ? 'Even' : 'Uneven'

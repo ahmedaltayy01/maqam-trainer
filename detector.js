@@ -1,12 +1,15 @@
 // Pitch and voice detector. McLeod pitch method (normalised square difference).
 // detect(buffer, sampleRate) -> { hz, clear, rms }. hz is 0 when no steady voice is heard.
 (function (root) {
-  const MIN_HZ = 65, MAX_HZ = 700, MIN_RMS = 0.0025, MIN_CLEAR = 0.55; // low on purpose, so a raspy voice is still followed
+  const MIN_HZ = 65, MAX_HZ = 700, MIN_RMS = 0.0002, MIN_CLEAR = 0.42; // both low on purpose: phones are quiet and voices can be raspy
+  const WINDOW = 3072;                       // samples per reading; longer steadies a rough voice
 
   // Soften the hiss of a rough voice and halve the work.
   function halve(x) {
     const y = new Float32Array((x.length >> 1) - 2);
     for (let i = 0; i < y.length; i++) { const k = 2 * i + 2; y[i] = (x[k - 2] + 4 * x[k - 1] + 6 * x[k] + 4 * x[k + 1] + x[k + 2]) / 16; }
+    // Two more gentle passes: the pitch lives below about 2000 Hz, the rasp and breath mostly above it.
+    for (let pass = 0; pass < 2; pass++) { let a = y[0], b = y[1]; for (let i = 2; i < y.length - 2; i++) { const c = y[i]; y[i] = (a + 4 * b + 6 * c + 4 * y[i + 1] + y[i + 2]) / 16; a = b; b = c; } }
     return y;
   }
 
@@ -51,7 +54,7 @@
     };
     const first = fine(peaks.find((q) => nsdf[q] >= top * 0.9));
     if (first.s < MIN_CLEAR) return { hz: 0, clear: first.s, rms };
-    return { hz: first.hz, clear: first.s, rms, options: peaks.filter((q) => nsdf[q] >= top * 0.7).map(fine) };
+    return { hz: first.hz, clear: first.s, rms, options: peaks.filter((q) => nsdf[q] >= top * 0.6).map(fine) };
   }
 
   const cents = (hz, home) => 1200 * Math.log2(hz / home);
@@ -69,6 +72,8 @@
         if (last && now - lastAt > 250) { last = 0; doubt = 0; }
         if (!r.hz) { if (pend.length && now - pend[pend.length - 1].at > 60) pend = []; return []; }
         let hz = r.hz;
+        const waiting = pend[pend.length - 1];
+        if (!last && waiting) hz = r.options.reduce((x, o) => gap(o.hz, waiting.hz) < gap(x.hz, waiting.hz) ? o : x).hz; // a rough start can flip between octaves
         if (last && gap(hz, last) > reach(now - lastAt)) {
           // Prefer a reading that carries on from where the voice was, unless the jump keeps insisting.
           if (!doubt) doubt = now;
@@ -86,6 +91,6 @@
     };
   }
 
-  const api = { detect, cents, median, tracker };
+  const api = { detect, cents, median, tracker, WINDOW };
   if (typeof module !== 'undefined') module.exports = api; else root.Detector = api;
 })(this);
