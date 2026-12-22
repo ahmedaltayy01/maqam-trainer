@@ -14,6 +14,7 @@ def audio(route):
         a,_,z=h.replace('bytes=','').partition('-'); a=int(a or 0); z=int(z) if z else len(d)-1
         return route.fulfill(status=206,body=d[a:z+1],headers={'content-type':'audio/mpeg','accept-ranges':'bytes','content-range':f'bytes {a}-{z}/{len(d)}'})
     route.fulfill(status=200,body=d,headers={'content-type':'audio/mpeg','accept-ranges':'bytes'})
+from lead import lead; lead('/tmp/fat.wav')
 with sync_playwright() as p:
     br=p.chromium.launch(channel=None,args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/tmp/fat.wav'])
     for name,w,h in [('phone',390,844),('pc',1280,800)]:

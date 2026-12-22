@@ -9,6 +9,7 @@ v=sum(np.sin(ph*h)/h for h in range(1,20))*env(voiced)*0.006
 n=rng.standard_normal(N+1); hiss=np.diff(n)*env(airy)*0.0012; room=rng.standard_normal(N)*0.00006
 x=v+hiss+room
 w=wave.open('/tmp/let.wav','wb'); w.setparams((1,2,SR,0,'NONE','')); w.writeframes((x*32767).clip(-32000,32000).astype('<i2').tobytes()); w.close()
+from lead import lead; lead('/tmp/let.wav')
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/tmp/let.wav%noloop'])
     g=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,permissions=['microphone']).new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q)))

@@ -9,6 +9,7 @@ for(let i=0;i<N;i++){const t=i/SR;let c=null;if(t<home)c=0;else if(t>=home+gap&&
 b.write("RIFF",0);b.writeUInt32LE(36+N*2,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(SR,24);b.writeUInt32LE(SR*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(N*2,40);fs.writeFileSync("/tmp/mic.wav",b);
 '''], check=True)
 target = sys.argv[1]
+from lead import lead; lead('/tmp/mic.wav')
 with sync_playwright() as p:
     br = p.chromium.launch(args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=/tmp/mic.wav', '--autoplay-policy=no-user-gesture-required'])
     for name, w, h in [('phone', 390, 844), ('pc', 1280, 800)]:

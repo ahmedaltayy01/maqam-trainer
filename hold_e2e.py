@@ -6,6 +6,7 @@ const fs=require("fs"),SR=48000,N=16*SR,b=Buffer.alloc(44+N*2);let ph=0,k=0,j=1,
 for(let i=0;i<N;i++){const t=i/SR,on=t<4.5||(t>5&&t<8)||(t>8.5&&t<11.5)||t>12,hz=t<8?120:t<12?160:140;ph+=hz*j/SR;if(ph>=1){ph--;k++;j=1+.03*(Math.random()-.5);a=1+.3*(Math.random()-.5);}
 let v=0;if(on)for(let h=1;h<20;h++)v+=Math.sin(6.2832*ph*h)/h*(k%2?.6:1)*a;b.writeInt16LE(Math.round((v+(Math.random()-.5)*(on?1.2:.1))*70),44+i*2);}
 b.write("RIFF",0);b.writeUInt32LE(36+N*2,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(SR,24);b.writeUInt32LE(SR*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(N*2,40);fs.writeFileSync("/tmp/hold.wav",b);'''],check=True)
+from lead import lead; lead('/tmp/hold.wav')
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/tmp/hold.wav'])
     g=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,permissions=['microphone'],accept_downloads=True).new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q)))

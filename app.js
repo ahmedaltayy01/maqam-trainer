@@ -8,8 +8,8 @@
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
-  let micNode, wasOn = false, slow = false, room = 0.01, loud = 0, ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
-  let track = Detector.tracker(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
+  let dead = 0, revived = 0, micNode, slow = false, loud = 0, ctx, analyser, buf, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
+  let track = Detector.listener(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], attempt = null, result = null, playAt = -1, tick = null, voices = [];
 
   async function mic() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -17,33 +17,47 @@
     if (stream && stream.getAudioTracks()[0].readyState === 'live') return;
     // Phone clean up filters bend pitch and volume, so ask for the raw microphone.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; buf = new Float32Array(4096); track = Detector.tracker(); air = Detector.airMeter();
+    analyser = ctx.createAnalyser(); analyser.fftSize = 4096; buf = new Float32Array(4096); track = Detector.listener(store.level); air = Detector.airMeter(); dead = 0;
     micNode = ctx.createMediaStreamSource(stream); micNode.connect(analyser); // kept in a variable: Safari can drop an unreferenced one and go silent
+  }
+  // iPhones can leave the microphone switched on but silent after playing sound or changing headphones.
+  async function revive() {
+    const wasTurn = busy === 'turn';
+    try { stream.getTracks().forEach((t) => t.stop()); const old = ctx; ctx = null; stream = null; analyser = null; if (old) old.close().catch(() => {}); await mic(); if (wasTurn) { busy = ''; await turn(); } }
+    catch (e) { busy = ''; say('The microphone went silent', 'Press Your turn to switch it back on.'); buttons(); }
   }
   function micProblem(e) {
     if (!navigator.mediaDevices) return 'This browser only allows the microphone on a secure page. Open the app in Chrome, Edge or Safari from its web link.';
     if (e && e.name === 'NotAllowedError') return 'The microphone is blocked. Allow it from the icon beside the address bar, then try again.';
-    if (e && e.name === 'NotFoundError') return 'No microphone was found. Plug one in or switch it on, then try again.';
+    if (e && e.name === 'NotFoundError') return 'This device has no microphone connected. Plug one in, or open the app on your phone.';
     return 'The microphone did not start. Close other apps that are using it, then try again.';
   }
   const read = () => { analyser.getFloatTimeDomainData(buf); return Detector.detect(buf.subarray(4096 - Detector.WINDOW), ctx.sampleRate); };
 
   // ---- Finding home
-  let finding = !store.home;
+  let finding = !store.home || !store.level; // homes saved before the room check need one more hum
   $('findHome').onclick = async () => {
     const msg = $('homeMsg');
     try { await mic(); } catch (e) { msg.textContent = micProblem(e); return; }
     if (!finding) { open(); return; }
-    $('findHome').disabled = true; msg.textContent = 'Listening. Hum one low, relaxed note.';
-    let got = [], prev = performance.now(), held = 0; const ear = Detector.tracker();
+    $('findHome').disabled = true; msg.textContent = 'Stay quiet for a moment, so I can hear the room.';
+    let got = [], loud = [], began = performance.now(), prev = began, held = 0, quiet = [], room = 0, ear = Detector.tracker();
     const step = () => {
-      const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000), r = ear.push(read(), now).pop() || {}; prev = now;
+      const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000), raw = read(); prev = now;
+      if (!room) {
+        quiet.push(raw.rms);
+        if (now - began > 1200) { room = Math.max(1e-5, [...quiet].sort((x, y) => x - y)[Math.floor(quiet.length * 0.2)]); msg.textContent = 'Now hum one low, relaxed note.'; began = now; }
+        requestAnimationFrame(step); return;
+      }
+      quiet.push(raw.rms); if (quiet.length > 25) quiet.shift(); room = Math.max(1e-5, Math.min(room, Detector.median(quiet) * 1.1)); // someone who hummed too early is forgiven at their next breath
+      const r = ear.push(raw.rms > room * 2.8 ? raw : { hz: 0, rms: raw.rms }, now).pop() || {};
       if (r.hz) {
         const m = got.length ? Detector.median(got.slice(-30)) : r.hz;
-        if (Math.abs(Detector.cents(r.hz, m)) < 90) { got.push(r.hz); held += dt; } else { got = [r.hz]; held = 0; }
+        if (Math.abs(Detector.cents(r.hz, m)) < 90) { got.push(r.hz); loud.push(raw.rms); held += dt; } else { got = [r.hz]; loud = [raw.rms]; held = 0; }
       } else held = Math.max(0, held - dt * 0.5);
       $('homeBar').style.width = Math.min(100, held / 3 * 100) + '%';
-      if (held >= 3) { store.home = Detector.median(got); save(); $('findHome').disabled = false; open(); return; }
+      if (held >= 3) { store.home = Detector.median(got); store.level = Detector.median(loud); finding = false; save(); track = Detector.listener(store.level); $('findHome').disabled = false; open(); return; }
+      if (now - began > 5000 && held < 0.5) { began = now; msg.textContent = 'I could not pick out your voice yet. Take a breath, then hum again, a little louder and closer.'; }
       requestAnimationFrame(step);
     };
     step();
@@ -69,7 +83,7 @@
   function stopSound() { voices.forEach((v) => { try { v.stop(); } catch (e) {} }); voices = []; if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); reciter.pause(); clearTimeout(tick); }
   const player = new Audio();
   // al-Dossari's recording plays straight from the site that publishes it.
-  const reciter = new Audio(); reciter.preload = 'auto'; reciter.preservesPitch = reciter.webkitPreservesPitch = true; let reciterFails = false;
+  const reciter = new Audio(); reciter.preload = 'auto'; reciter.preservesPitch = reciter.webkitPreservesPitch = true; let reciterFails = false, ready = false;
   const within = () => reciter.currentTime - lesson.at;
 
   // ---- Listen, copy, coach
@@ -78,12 +92,16 @@
     stopSound(); if (!ctx) try { await mic(); } catch (e) { say('Microphone needed', micProblem(e)); return; }
     attempt = null; result = null; buttons();
     if (lesson.line && !reciterFails) {
-      const mine = lesson; busy = 'listen'; playAt = -1; buttons();
+      const mine = lesson; ready = false; busy = 'listen'; playAt = -1; buttons();
       say('Listen to al-Dossari', 'Follow the words and the blue line. Hear where it leaves home and where it comes back.');
       try {
-        if (reciter.readyState < 1) await new Promise((ok, no) => { reciter.addEventListener('loadedmetadata', ok, { once: true }); reciter.addEventListener('error', no, { once: true }); setTimeout(no, 9000); if (reciter.error) reciter.load(); });
+        if (reciter.error) reciter.load();
+        reciter.muted = true; const started = reciter.play(); started.catch(() => {});
+        if (reciter.readyState < 1) await Promise.race([started, new Promise((ok, no) => { reciter.addEventListener('loadedmetadata', ok, { once: true }); reciter.addEventListener('error', no, { once: true }); setTimeout(no, 12000); })]);
+        await started;
         if (lesson !== mine || busy !== 'listen') return;
-        reciter.currentTime = lesson.at; reciter.playbackRate = slow ? 0.75 : 1; reciter.volume = 1; await reciter.play();
+        reciter.playbackRate = slow ? 0.75 : 1; reciter.volume = 1; const there = new Promise((ok) => { reciter.addEventListener('seeked', ok, { once: true }); setTimeout(ok, 3000); });
+        reciter.currentTime = lesson.at; await there; if (lesson !== mine || busy !== 'listen') return; reciter.muted = false; ready = true;
       } catch (e) { if (lesson !== mine || (e && e.name === 'AbortError')) return; if (e && e.name === 'NotAllowedError') { busy = ''; buttons(); say('Press Listen once more', 'Your phone needs one more tap before it plays sound.'); return; } reciterFails = true; busy = ''; await listen(); say('The recitation did not load', 'So this is the guide voice with the same melody. Check your connection and reopen the page to hear al-Dossari.'); }
       return;
     }
@@ -100,9 +118,9 @@
   }
   function finish() {
     if (rec && rec.state !== 'inactive') rec.stop();
-    busy = ''; result = Coach.review(attempt.frames, lesson, Coach.normal(store.log)); say(result.head, result.body, result.facts);
+    busy = ''; result = Coach.review(attempt.frames, lesson, Coach.normal(store.log.filter((l) => l.v === 6 && /^fatiha/.test(l.id) === !!lesson.line))); say(result.head, result.body, result.facts);
     if (result.ok && lesson.line) attempt.shift = result.shift;
-    if (result.ok) { store.log.push({ at: Date.now(), id: lesson.id, score: result.score, errs: result.errs, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); }
+    if (result.ok) { store.log.push({ v: 6, at: Date.now(), id: lesson.id, score: result.score, errs: result.errs, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); }
     if (store.speak && window.speechSynthesis) { const u = new SpeechSynthesisUtterance((result.head + '. ' + result.body).replace(/[\u0600-\u06FF\s]*[\u0600-\u06FF]/g, ' that word')); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); }
     buttons(); progress();
   }
@@ -178,7 +196,7 @@
       g.fillStyle = '#8A3A06'; g.textAlign = 'center'; g.fillText(result.mark.text, (a + b) / 2, 22); line(0, '#10262B', 2);
     }
     if (!hidden || busy !== 'turn') {
-      const until = busy === 'listen' ? Math.max(0, playAt >= 0 ? ctx.currentTime - playAt : within()) : total, pts = [];
+      const until = busy === 'listen' ? Math.max(0, playAt >= 0 ? ctx.currentTime - playAt : ready ? within() : 0) : total, pts = [];
       for (let t = 0; t <= Math.min(total, until); t += 0.02) pts.push([x(t), y(Coach.heightAt(lesson, t))]);
       path(pts, '#A9C6EA', Math.abs(y(lesson.line ? Coach.PHRASE_TOLERANCE : Coach.TOLERANCE) - y(0)) * 2); path(pts, '#1D4F91', 2.5);
     }
@@ -190,13 +208,16 @@
     requestAnimationFrame(loop);
     if ($('app').hidden) return;
     if (analyser) {
+      if (!document.hidden && stream && busy !== 'listen') {
+        let top = 0; for (let i = 0; i < 4096; i += 7) top = Math.max(top, Math.abs(buf[i]));
+        if (top > 1e-7) dead = 0; else if (!dead) dead = performance.now(); else if (performance.now() - dead > 1200 && performance.now() - revived > 4000) { revived = performance.now(); dead = 0; revive(); draw(); return; }
+      }
       const r = read(), now = performance.now(), fresh = track.push(r, now).map((f) => ({ ...f, c: Detector.cents(f.hz, store.home) }));
       trail.push(...fresh); while (trail.length && now - trail[0].at > 6200) trail.shift();
-      room = Math.min(room * 1.0005 + 1e-7, Math.max(r.rms, 1e-5));
       const db = 20 * Math.log10(Math.max(r.rms, 1e-5)); loud += (Math.max(0, Math.min(100, (db + 72) * 1.8)) - loud) * 0.3; $('level').style.width = loud + '%';
       const tip = trail[trail.length - 1], c = tip && now - tip.at < 120 ? tip.c : null;
-      const hiss = air(buf.subarray(4096 - 1024)) && c === null; if (hiss) airs.push(now); while (airs.length && now - airs[0] > 6200) airs.shift();
-      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : hiss ? 'Air, no pitch' : r.rms > Math.max(0.0008, room * 5) ? 'Sound, no clear pitch' : 'Quiet';
+      const beside = tip && now - tip.at < 900, hiss = air(buf.subarray(4096 - 1024), now) && c === null && beside; if (hiss) airs.push(now); while (airs.length && now - airs[0] > 6200) airs.shift();
+      let word = c !== null ? (Math.abs(c) <= 40 ? 'On home' : c > 0 ? 'Above home' : 'Below home') : hiss ? 'Air, no pitch' : 'Quiet';
       if (busy === 'turn') {
         fresh.forEach((f) => { if (f.at < attempt.armed) return; if (!attempt.start) attempt.start = f.at; attempt.last = f.at; attempt.frames.push({ t: (f.at - attempt.start) / 1000, c: f.c, clear: f.clear, rms: f.rms }); });
         if (hiss && attempt.start) { attempt.last = now; attempt.airs.push((now - attempt.start) / 1000); }
@@ -204,7 +225,7 @@
         if (lesson.line) { if (c !== null) word = 'Hearing you'; } else if (aim !== null && !hidden) word = c < aim - 40 ? 'A little higher' : c > aim + 40 ? 'A little lower' : 'Hold it there';
         if ((attempt.start && now - attempt.last > 900) || now - (attempt.start || attempt.armed) > (Coach.duration(lesson) * 1.8 + 3) * 1000) finish();
       }
-      if (busy === 'listen' && playAt < 0 && !reciter.paused) {
+      if (busy === 'listen' && playAt < 0 && ready && !reciter.paused) {
         const at = within(), len = Coach.duration(lesson); lightWord(at); reciter.volume = Math.max(0, Math.min(1, (len - at) / 0.12));
         if (at >= len || reciter.ended) { reciter.pause(); busy = ''; lightWord(-1); buttons(); say('Now recite it back', 'Press Your turn. Go at your own pace, and keep every madd its proper length.'); }
       }

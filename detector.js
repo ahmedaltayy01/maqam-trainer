@@ -57,14 +57,39 @@
     return { hz: first.hz, clear: first.s, rms, options: peaks.filter((q) => nsdf[q] >= top * 0.6).map(fine) };
   }
 
+  // The quiet level of the last eight seconds: what the room sounds like when nobody is reciting.
+  function roomLevel(share) {
+    const kept = []; let at = 0, value = 0;
+    return (v, now) => {
+      if (!kept.length || now - kept[kept.length - 1][0] > 60) kept.push([now, v]); else kept[kept.length - 1][1] = Math.min(kept[kept.length - 1][1], v);
+      while (kept.length && now - kept[0][0] > 8000) kept.shift();
+      if (now - at > 200 || !value) { at = now; const l = kept.map((k) => k[1]).sort((a, b) => a - b); value = l[Math.floor(l.length * share)]; }
+      return value;
+    };
+  }
+
+  // Decides whether a sound is the learner or the room (a fan, traffic, a hum). usual: how loud this voice normally is, if known.
+  function gate(usual) {
+    const room = roomLevel(0.15); let peak = (usual || 0) * 0.8, before = 0;
+    return (rms, now) => {
+      const quiet = room(rms, now); peak = Math.max(rms, peak * Math.pow(0.5, Math.max(0, now - (before || now)) / 25000)); before = now;
+      return rms > Math.max(MIN_RMS, peak * 0.05, Math.min(quiet * 2.8, peak * 0.3));
+    };
+  }
+
+  // Gate and tracker together: this is what the page listens with.
+  function listener(usual) {
+    const open = gate(usual), follow = tracker();
+    return { push: (r, now) => follow.push(open(r.rms, now) ? r : { hz: 0, clear: 0, rms: r.rms }, now) };
+  }
+
   // Air sounds (faa, seen, sheen) carry no pitch, but they hiss. Hiss is measured on the raw sound,
-  // because the pitch filter removes it. floor follows the quietest recent moment in the room.
+  // because the pitch filter removes it.
   function airMeter() {
-    let floor = 0.01;
-    return (buf) => {
+    const room = roomLevel(0.3);
+    return (buf, now) => {
       let e = 0; for (let i = 1; i < buf.length; i++) { const d = buf[i] - buf[i - 1]; e += d * d; }
-      const h = Math.sqrt(e / buf.length); floor = Math.min(floor * 1.0005 + 1e-8, Math.max(h, 1e-6));
-      return h > floor * 2.2;
+      const h = Math.sqrt(e / buf.length); return h > Math.max(1e-5, room(h, now) * 3.2);
     };
   }
 
@@ -102,6 +127,6 @@
     };
   }
 
-  const api = { detect, cents, median, tracker, airMeter, WINDOW };
+  const api = { detect, cents, median, tracker, listener, airMeter, WINDOW };
   if (typeof module !== 'undefined') module.exports = api; else root.Detector = api;
 })(this);

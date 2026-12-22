@@ -10,6 +10,7 @@ v[T>10.4]=0
 ph=np.cumsum(2*np.pi*110*2**(c/1200)/SR); x=sum(np.sin(ph*h)/h*np.where(thin&(h%2==1),0.12,1) for h in range(1,17)); x*=np.where(rough,1+0.75*np.sin(ph/2),1)*v
 x+= (np.random.rand(len(T))-0.5)*0.4
 w=wave.open('/tmp/scale.wav','wb'); w.setparams((1,2,SR,0,'NONE','')); w.writeframes((x*5000).clip(-32000,32000).astype('<i2').tobytes()); w.close()
+from lead import lead; lead('/tmp/scale.wav')
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture=/tmp/scale.wav%noloop'])
     g=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,permissions=['microphone']).new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q)))

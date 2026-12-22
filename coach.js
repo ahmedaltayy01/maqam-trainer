@@ -61,7 +61,7 @@
   function review(raw, lesson, me = {}) {
     const total = duration(lesson), phrase = !!lesson.line, tol = phrase ? PHRASE_TOLERANCE : TOLERANCE;
     if (raw.length < 20 || raw[raw.length - 1].t < 0.6) return { ok: false, head: 'I could not hear enough', body: 'Move a little closer to the microphone and give one steady aah.', score: 0 };
-    const limit = me.shake ? Math.max(SHAKE_LIMIT, Math.min(34, me.shake * 0.95)) : SHAKE_LIMIT;
+    const least = lesson.line ? SHAKE_LIMIT + 9 : SHAKE_LIMIT, limit = me.shake ? Math.max(least, Math.min(34, me.shake * 0.95)) : least; // words shake a held sound more than aah does
     let frames = smooth(raw); const N = 120, last = frames[frames.length - 1].t;
     const pick = []; let k = 0;
     for (let i = 0; i < N; i++) { const t = last * i / (N - 1); while (k < frames.length - 1 && frames[k].t < t) k++; pick.push(frames[k]); }
@@ -90,14 +90,16 @@
     const end = segs[segs.length - 1];
     const loud = frames.map((f) => 20 * Math.log10(f.rms)), ml = loud.reduce((a, b) => a + b, 0) / loud.length;
     const uneven = Math.sqrt(loud.reduce((s, x) => s + (x - ml) ** 2, 0) / loud.length);
-    const clear = frames.reduce((s, f) => s + f.clear, 0) / frames.length;
+    // Tone is judged on held vowels only: letters and the slides between pitches always look rough.
+    const vowels = segs.flatMap((s) => frames.filter((f) => f.t >= s.a + (s.b - s.a) * 0.2 && f.t <= s.b - (s.b - s.a) * 0.2)), toned = vowels.length > 10 ? vowels : frames;
+    const clear = med(toned.map((f) => f.clear));
     const near = segs.filter((s) => Math.abs(s.err) <= tol).length;
     const score = Math.round(100 * segs.reduce((s, x) => s + Math.max(0, 1 - Math.max(0, Math.abs(x.err) - 15) / 150), 0) / segs.length * (shaky.shake > limit ? 0.85 : 1));
 
     const facts = {
       height: near === segs.length ? 'On it' : (worst.err < 0 ? 'Low on ' : 'High on ') + worst.name,
       steady: shaky.shake < 10 ? 'Very steady' : shaky.shake <= limit ? 'Steady' : 'Shaking on ' + shaky.name,
-      tone: me.clear ? (clear > me.clear + 0.015 ? 'Clearer than usual' : clear < me.clear - 0.03 ? 'Rougher than usual' : 'Normal for you') : clear > 0.97 ? 'Clear' : clear > 0.92 ? 'A little rough' : 'Rough or breathy',
+      tone: me.clear ? (clear > me.clear + 0.015 ? 'Clearer than usual' : clear < me.clear - 0.03 ? 'Rougher than usual' : 'Normal for you') : clear > (phrase ? 0.77 : 0.9) ? 'Clear' : clear > (phrase ? 0.6 : 0.78) ? 'A little rough' : 'Rough or breathy',
       breath: last >= total * 0.75 ? 'Lasted' : 'Ran short',
       volume: uneven < 4 ? 'Even' : 'Uneven'
     };

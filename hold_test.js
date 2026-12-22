@@ -13,7 +13,7 @@ function held({ hz = 120, vowel = 'aah', double = 0, jitter = 0, shimmer = 0, br
   let e = 0; for (const v of x) e += v * v; const g = level / Math.sqrt(e / n); return x.map((v) => v * g);
 }
 function run(x, hz) {
-  const tr = D.tracker(); let on = 0, all = 0, wrong = 0, cl = 0;
+  const tr = D.listener(); let on = 0, all = 0, wrong = 0, cl = 0;
   for (let i = 0; i + WIN <= x.length; i += 800) { all++; for (const f of tr.push(D.detect(x.subarray(i, i + WIN), SR), i / SR * 1000)) { on++; cl += f.clear; if (hz && Math.abs(D.cents(f.hz, hz)) > 80) wrong++; } }
   return { clear: (cl / Math.max(1, on)).toFixed(3), on: Math.round(100 * on / all), wrong: Math.round(100 * wrong / Math.max(1, on)) };
 }
