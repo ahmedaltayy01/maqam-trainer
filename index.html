@@ -6,8 +6,8 @@
 <title>Maqam trainer</title>
 <meta name="theme-color" content="#E9F0F2">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@500&family=Readex+Pro:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@500&family=Readex+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main id="start" class="start">
@@ -17,7 +17,7 @@
   <div id="homeBox" class="meter" aria-hidden="true"><span id="homeBar"></span></div>
   <p id="homeMsg" aria-live="polite">When it is on, hum one low, relaxed note for three seconds.</p>
   <p class="small">Your recordings stay on this device. Stop if your throat hurts, and see your GP if you have been hoarse for more than three weeks.</p>
-  <p class="small">Version 6</p>
+  <p class="small">Version 7</p>
 </main>
 
 <main id="app" class="app" hidden>
@@ -37,11 +37,7 @@
         <p id="ayah" lang="ar" dir="rtl" hidden></p>
         <canvas id="chart" role="img" aria-label="Your pitch line beside the line to copy"></canvas>
         <div class="meter slim" aria-hidden="true"><span id="level"></span></div>
-        <div class="legend"><span id="copyKey"><i class="ref"></i>Copy this</span><span><i class="you"></i>Your voice</span><span><i class="air"></i>Letter with no pitch</span><span id="live" aria-live="off"></span></div>
-      </div>
-      <div id="sampleBox" class="sample" hidden>
-        <button type="button" id="sample">Record a 10 second sample</button>
-        <p id="sampleNote" class="small" aria-live="polite">For tuning: hold aah, then mmm, then climb in steps.</p>
+        <div class="legend"><span id="copyKey"><i class="ref"></i>Copy this</span><span id="youKey"><i class="you"></i>Your voice</span><span id="goodKey" hidden><i class="good"></i>Matches</span><span id="workKey" hidden><i class="you"></i>Needs work</span><span id="airKey"><i class="air"></i>Letter with no pitch</span><span id="live" aria-live="off"></span></div>
       </div>
       <div id="controls" class="controls">
         <button type="button" id="listen">Listen</button>
@@ -52,7 +48,7 @@
       </div>
     </section>
     <section class="coach" aria-live="polite">
-      <h2 id="head"></h2>
+      <div class="verdict"><h2 id="head"></h2><span id="score" hidden></span></div>
       <p id="body"></p>
       <dl id="facts"></dl>
       <label class="check"><input type="checkbox" id="speak"> Read the coaching aloud</label>
@@ -62,10 +58,10 @@
     </section>
   </div>
 </main>
-<script src="detector.js?v=6"></script>
-<script src="data.js?v=6"></script>
-<script src="fatiha.js?v=6"></script>
-<script src="coach.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="detector.js?v=7"></script>
+<script src="data.js?v=7"></script>
+<script src="fatiha.js?v=7"></script>
+<script src="coach.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

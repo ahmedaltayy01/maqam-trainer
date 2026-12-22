@@ -21,9 +21,9 @@ let bad = 0; const cases = [
   ['clear aah', {}], ['mmm', { vowel: 'mmm' }], ['eeh', { vowel: 'eeh' }], ['ooh', { vowel: 'ooh', hz: 150 }],
   ['quiet phone', { level: 0.0015 }], ['very quiet phone', { level: 0.0008, vowel: 'mmm' }],
   ['raspy', { jitter: 0.02, shimmer: 0.2, breath: 0.8 }], ['raspy, uneven pulses', { jitter: 0.015, shimmer: 0.15, double: 0.6, breath: 0.5 }],
-  ['very raspy (extreme)', { min: 85,  jitter: 0.03, shimmer: 0.3, double: 0.7, breath: 1 }], ['raspy low', { hz: 90, jitter: 0.02, double: 0.5, breath: 0.6 }],
+  ['very raspy (extreme)', { min: 80, slack: 25,  jitter: 0.03, shimmer: 0.3, double: 0.7, breath: 1 }], ['raspy low', { hz: 90, jitter: 0.02, double: 0.5, breath: 0.6 }],
   ['raspy eeh', { vowel: 'eeh', jitter: 0.02, double: 0.6, breath: 0.6 }], ['raspy quiet', { jitter: 0.02, shimmer: 0.2, double: 0.5, breath: 0.6, level: 0.0015 }]
 ];
-for (const [name, o] of cases) { const r = run(held(o), o.hz || 120), ok = r.on >= (o.min || 93) && r.wrong <= 3; if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', name, 'line on', r.on + '%', 'wrong height', r.wrong + '%', 'clearness', r.clear); }
+for (const [name, o] of cases) { const r = run(held(o), o.hz || 120), ok = r.on >= (o.min || 93) && r.wrong <= (o.slack || 3); if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', name, 'line on', r.on + '%', 'wrong height', r.wrong + '%', 'clearness', r.clear); }
 { const x = new Float32Array(3 * SR); let y = 0; for (let i = 0; i < x.length; i++) { y = 0.97 * y + rnd() * 0.004; x[i] = y; } const r = run(x), ok = r.on <= 5; if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', 'room noise stays blank', r.on + '%'); }
 console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);

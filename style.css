@@ -1,8 +1,8 @@
 *{box-sizing:border-box}
-#ayah{font-family:'Noto Naskh Arabic',serif;font-size:27px;line-height:1.95;text-align:center;font-weight:500}
+#ayah{font-family:'Scheherazade New','Geeza Pro',serif;font-size:32px;line-height:1.8;text-align:center;font-weight:500}
 #ayah span{border-radius:8px;padding:0 3px}
 #ayah span.on{background:#D6E4F5}
-.coach p{font-family:'Readex Pro','Noto Naskh Arabic',system-ui,sans-serif}
+.coach p{font-family:'Readex Pro','Scheherazade New',system-ui,sans-serif}
 a{color:#1D4F91}
 [hidden]{display:none!important}
 body{margin:0;background:#E9F0F2;color:#10262B;font-family:'Readex Pro',system-ui,sans-serif;font-size:16px;line-height:1.5}
@@ -21,7 +21,6 @@ button.plain{border:0;padding:0;text-align:left;align-self:flex-start}
 .meter span{display:block;height:100%;width:0;background:#D2570A}
 .meter.slim{height:6px;margin:4px 0 10px}
 .meter.slim span{background:#1D4F91}
-.sample{display:flex;flex-direction:column;gap:6px}
 .app{max-width:1240px;margin:0 auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
 header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
 .tabs{display:flex;gap:4px;padding:4px;background:#D3DFE3;border-radius:16px;flex:0 1 auto}
@@ -38,7 +37,7 @@ header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-i
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#45595E}
 .legend span{display:flex;align-items:center;gap:8px}
 .legend i{width:22px;border-radius:5px}
-.legend .ref{height:10px;background:#A9C6EA}.legend .air{height:0;border-top:4px dotted #D2570A;border-radius:0}.legend .you{height:4px;background:#D2570A}
+.legend .ref{height:10px;background:#A9C6EA}.legend .air{height:0;border-top:4px dotted #D2570A;border-radius:0}.legend .good{height:4px;background:#0B7A5B}.legend .you{height:4px;background:#D2570A}
 #live{margin-left:auto;color:#10262B;font-weight:500}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .controls button{padding:0 14px}
@@ -49,6 +48,9 @@ dl div{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border
 dl div:first-child{border:0}
 dd{margin:0;font-weight:600;text-align:right}
 dd.fix{color:#A84306}
+.verdict{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+#score{flex:none;min-width:52px;text-align:center;font-weight:600;font-size:20px;line-height:1;padding:12px 10px;border-radius:14px;color:#fff;background:#0B7A5B}
+#score.work{background:#A84306}
 .check{display:flex;gap:10px;align-items:center;min-height:44px}
 .check input{width:20px;height:20px;accent-color:#1D4F91}
 @media(min-width:900px){
@@ -62,9 +64,9 @@ dd.fix{color:#A84306}
 @media(max-width:899px){
   .cols{display:flex;flex-direction:column;gap:14px}
   .cols>section{display:contents}
-  #head,#body{order:1}
+  .verdict,#body{order:1}
   #body{margin-top:-8px}
-  .controls,.sample{order:2}
+  .controls{order:2}
   #facts,.check,#progress,#credit,#reHome{order:3}
   .tabs{flex:1}
   .tabs button{flex:1;padding:0 6px}
