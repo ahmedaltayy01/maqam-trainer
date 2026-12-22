@@ -1,4 +1,9 @@
 *{box-sizing:border-box}
+#ayah{font-family:'Noto Naskh Arabic',serif;font-size:27px;line-height:1.95;text-align:center;font-weight:500}
+#ayah span{border-radius:8px;padding:0 3px}
+#ayah span.on{background:#D6E4F5}
+.coach p{font-family:'Readex Pro','Noto Naskh Arabic',system-ui,sans-serif}
+a{color:#1D4F91}
 [hidden]{display:none!important}
 body{margin:0;background:#E9F0F2;color:#10262B;font-family:'Readex Pro',system-ui,sans-serif;font-size:16px;line-height:1.5}
 h1{margin:0;font-size:26px;line-height:1.25;font-weight:600}
@@ -9,7 +14,7 @@ button:disabled{border-color:#A9BBC1;color:#5D7076;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid #D2570A;outline-offset:2px}
 button.primary{background:#1D4F91;color:#fff;font-weight:600;font-size:17px;min-height:56px;border-radius:16px}
 button.primary.rec{background:#A84306;border-color:#A84306}
-button.plain{border:0;padding:0 8px}
+button.plain{border:0;padding:0;text-align:left;align-self:flex-start}
 .small{font-size:14px;color:#45595E}
 .start{max-width:460px;margin:0 auto;padding:48px 20px;display:flex;flex-direction:column;gap:20px}
 .meter{height:14px;border-radius:7px;background:#D3DFE3;overflow:hidden}
@@ -35,9 +40,9 @@ header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-i
 .legend i{width:22px;border-radius:5px}
 .legend .ref{height:10px;background:#A9C6EA}.legend .air{height:0;border-top:4px dotted #D2570A;border-radius:0}.legend .you{height:4px;background:#D2570A}
 #live{margin-left:auto;color:#10262B;font-weight:500}
-.controls{display:grid;grid-template-columns:auto 1fr auto;gap:8px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .controls button{padding:0 14px}
-.controls .primary{grid-column:1/-1}
+#listen{min-height:56px;font-size:17px}
 dl{margin:0;background:#fff;border-radius:18px;padding:2px 18px}
 dl:empty{display:none}
 dl div{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid #D3DFE3}
@@ -60,5 +65,8 @@ dd.fix{color:#A84306}
   #head,#body{order:1}
   #body{margin-top:-8px}
   .controls,.sample{order:2}
-  #facts,.check,#progress{order:3}
+  #facts,.check,#progress,#credit,#reHome{order:3}
+  .tabs{flex:1}
+  .tabs button{flex:1;padding:0 6px}
+  #reHome{align-self:flex-start}
 }

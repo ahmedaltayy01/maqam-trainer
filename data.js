@@ -1,10 +1,10 @@
 // Lessons as data. c = height above home (never shown to the learner), d = seconds held.
-// Hijaz heights are starting values; Sprint 2 replaces them with heights measured from the reciter.
+// Hijaz heights are measured from two al-Fatiha recordings by Yasser al-Dossari.
 (function (root) {
   const HOME = { c: 0, d: 1.1, name: 'home' };
-  const SMALL = { c: 110, d: 1.1, name: 'the small step' };
-  const LEAP = { c: 380, d: 1.2, name: 'the leap' };
-  const TOP = { c: 500, d: 1.4, name: 'the top step' };
+  const SMALL = { c: 105, d: 1.1, name: 'the small step' };
+  const LEAP = { c: 375, d: 1.2, name: 'the leap' };
+  const TOP = { c: 490, d: 1.4, name: 'the top step' };
   const LESSONS = [
     { id: 'hold', mode: 'lab', title: 'Hold home steady', hint: 'One long, level sound. Say aah.', steps: [{ c: 0, d: 3.5, name: 'home' }] },
     { id: 'slide', mode: 'lab', title: 'Slide up, then hold', hint: 'Start at home, rise once, stay there.', steps: [HOME, { c: 500, d: 2.4, name: 'the top' }] },

@@ -3,8 +3,8 @@ import subprocess, sys, json
 from playwright.sync_api import sync_playwright
 subprocess.run(['node', '-e', '''
 const fs=require("fs"),C=require("./coach.js"),L=require("./data.js"),SR=48000,H=130,l=L.find(x=>x.id==="hijaz2");
-const dur=C.duration(l.steps),gap=1.5,home=4.5,N=Math.floor((home+gap+dur+gap)*SR),b=Buffer.alloc(44+N*2);let ph=0;
-for(let i=0;i<N;i++){const t=i/SR;let c=null;if(t<home)c=0;else if(t>=home+gap&&t<home+gap+dur){const u=C.heightAt(l.steps,t-home-gap);c=u>110?110+(u-110)*0.55:u;}
+const dur=C.duration(l),gap=1.5,home=4.5,N=Math.floor((home+gap+dur+gap)*SR),b=Buffer.alloc(44+N*2);let ph=0;
+for(let i=0;i<N;i++){const t=i/SR;let c=null;if(t<home)c=0;else if(t>=home+gap&&t<home+gap+dur){const u=C.heightAt(l,t-home-gap);c=u>110?110+(u-110)*0.55:u;}
  let v=0;if(c!==null){ph+=2*Math.PI*H*2**(c/1200)/SR;for(let h=1;h<15;h++)v+=Math.sin(ph*h)/h;}b.writeInt16LE(Math.max(-32000,Math.min(32000,v*6000+(Math.random()-.5)*300)),44+i*2);}
 b.write("RIFF",0);b.writeUInt32LE(36+N*2,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(SR,24);b.writeUInt32LE(SR*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(N*2,40);fs.writeFileSync("/tmp/mic.wav",b);
 '''], check=True)

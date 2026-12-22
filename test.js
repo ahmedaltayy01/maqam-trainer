@@ -1,5 +1,5 @@
 // node test.js : checks the detector and the coach on made up voices with known answers.
-const D = require('./detector.js'), C = require('./coach.js'), L = require('./data.js');
+const D = require('./detector.js'), C = require('./coach.js'), L = require('./data.js'), F = require('./fatiha.js');
 let bad = 0; const say = (ok, m) => { if (!ok) bad++; console.log((ok ? 'pass ' : 'FAIL ') + m); };
 const W = D.WINDOW, SR = 48000, HOME = 130;
 // A voice: 18 harmonics shaped like an open vowel, with breath noise.
@@ -24,7 +24,7 @@ for (const noise of [0, 0.3, 0.8]) for (const hz of [85, 110, 146.8, 196, 262, 3
 say(D.detect(new Float32Array(2048), SR).hz === 0, 'silence gives no pitch');
 { const b = new Float32Array(2048).map(() => (Math.random() - 0.5) * 0.2); say(D.detect(b, SR).hz === 0, 'plain noise gives no pitch'); }
 const by = (id) => L.find((x) => x.id === id);
-const sing = (l, change, stretch = 1, noise = 0.2, cut = 1) => C.review(frames(voice((t) => HOME * 2 ** (change(C.heightAt(l.steps, t / stretch), t) / 1200), C.duration(l.steps) * stretch * cut, noise)), l);
+const sing = (l, change, stretch = 1, noise = 0.2, cut = 1) => C.review(frames(voice((t) => HOME * 2 ** (change(C.heightAt(l, t / stretch), t) / 1200), C.duration(l) * stretch * cut, noise)), l);
 for (const l of L) { const r = sing(l, (c) => c); say(r.score >= 95 && r.head === 'That was right', `${l.id} perfect: ${r.score}, ${r.head} ${r.errs}`); }
 let r = sing(by('hijaz2'), (c) => c, 1.4); say(r.score >= 95, `slow singer not punished: ${r.score}`);
 r = sing(by('hijaz2'), (c) => c > 110 ? 110 + (c - 110) * 0.6 : c); say(/leap wider/.test(r.head), `short leap: ${r.head} ${r.errs}`);
@@ -33,6 +33,11 @@ r = sing(by('slide'), (c, t) => c + (t > 2 ? 45 * Math.sin(2 * Math.PI * 5 * t) 
 r = sing(by('hold'), (c) => c, 1, 0.2, 0.5); say(/last/.test(r.head), `ran out of breath: ${r.head}`);
 r = sing(by('slide'), () => 0); say(r.score < 60 && /higher/.test(r.head), `never moved: ${r.score} ${r.head} ${r.errs}`);
 r = sing(by('slide'), (c) => c - 70 * (c / 500)); say(/higher/.test(r.head), `slightly low top: ${r.head} ${r.errs}`);
+// Reciting with al-Dossari: any starting height, slower or faster, must be fine; a wrong shape must be caught.
+for (const p of F.pieces) for (const [up, slow] of [[-300, 1], [250, 1.25], [0, 0.85]]) { const q = sing(p, (c) => c + up, slow); say(q.score >= 88 && !/wider|higher|Come down|smaller|Find|Land/.test(q.head), `${p.id} from ${up}, pace ${slow}: ${q.score}, ${q.head} ${q.errs}`); }
+r = sing(F.pieces[0], (c) => c > 60 ? c * 0.55 : c); say(r.score < 90 && r.mark, `ayah 2 with a small leap: ${r.score}, ${r.head} ${r.errs}`);
+r = sing(F.pieces[0], () => 0); say(r.score < 80, `ayah 2 on one flat pitch: ${r.score}, ${r.head} ${r.errs}`);
+{ const log = Array.from({ length: 10 }, () => ({ shake: 28, clear: 0.86 })), me = C.normal(log), v = C.review(frames(voice((x) => HOME * 2 ** (24 * 1.2 * Math.sin(2 * Math.PI * 5 * x) / 1200), 3.5, 0.2)), by('hold'), me); say(me.shake === 28 && v.facts.tone === 'Clearer than usual', `learns what is normal: ${JSON.stringify(me)} ${v.facts.tone}, ${v.facts.steady}`); say(!C.normal(log.slice(0, 3)).shake, 'says nothing until it knows the voice'); }
 say(!C.review([], by('hold')).ok, 'empty attempt handled');
 // Real voices slip at the moment they change pitch: weak first harmonic or uneven pulses for a few hundredths of a second.
 {

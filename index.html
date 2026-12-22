@@ -6,15 +6,15 @@
 <title>Maqam trainer</title>
 <meta name="theme-color" content="#E9F0F2">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@500&family=Readex+Pro:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main id="start" class="start">
-  <h1>Let's find your home</h1>
-  <p>Home is the sound you start from and come back to. Everything the coach teaches is measured from it, so it should be easy for you to hold.</p>
+  <h1 id="startTitle"></h1>
+  <p id="startText"></p>
   <button id="findHome" class="primary" type="button">Turn on the microphone</button>
-  <div class="meter" aria-hidden="true"><span id="homeBar"></span></div>
+  <div id="homeBox" class="meter" aria-hidden="true"><span id="homeBar"></span></div>
   <p id="homeMsg" aria-live="polite">When it is on, hum one low, relaxed note for three seconds.</p>
   <p class="small">Your recordings stay on this device. Stop if your throat hurts, and see your GP if you have been hoarse for more than three weeks.</p>
 </main>
@@ -23,9 +23,9 @@
   <header>
     <div class="tabs" role="group" aria-label="Mode">
       <button type="button" data-mode="lab">Pitch Lab</button>
-      <button type="button" data-mode="hijaz">Hijaz Coach</button>
+      <button type="button" data-mode="hijaz">Hijaz</button>
+      <button type="button" data-mode="fatiha">al-Fatiha</button>
     </div>
-    <button type="button" id="reHome" class="plain">Change home</button>
   </header>
   <div id="lessons" class="lessons" role="group" aria-label="Lesson"></div>
   <div class="cols">
@@ -33,6 +33,7 @@
       <h1 id="title"></h1>
       <p id="hint" class="hint"></p>
       <div class="card">
+        <p id="ayah" lang="ar" dir="rtl" hidden></p>
         <canvas id="chart" role="img" aria-label="Your pitch line beside the line to copy"></canvas>
         <div class="meter slim" aria-hidden="true"><span id="level"></span></div>
         <div class="legend"><span id="copyKey"><i class="ref"></i>Copy this</span><span><i class="you"></i>Your voice</span><span><i class="air"></i>Letter with no pitch</span><span id="live" aria-live="off"></span></div>
@@ -42,8 +43,9 @@
         <p id="sampleNote" class="small" aria-live="polite">For tuning: hold aah, then mmm, then climb in steps.</p>
       </div>
       <div id="controls" class="controls">
-        <button type="button" id="turn" class="primary">Your turn</button>
         <button type="button" id="listen">Listen</button>
+        <button type="button" id="turn" class="primary">Your turn</button>
+        <button type="button" id="slow" aria-pressed="false" hidden>Slower</button>
         <button type="button" id="replay" disabled>Hear my last try</button>
         <button type="button" id="hide" aria-pressed="false">Hide line</button>
       </div>
@@ -53,13 +55,16 @@
       <p id="body"></p>
       <dl id="facts"></dl>
       <label class="check"><input type="checkbox" id="speak"> Read the coaching aloud</label>
+      <p id="credit" class="small" hidden>Recitation: Yasser al-Dossari, taraweeh 1434 AH, played from <a href="https://yaldosry.com/taraweeh/7" target="_blank" rel="noopener">yaldosry.com</a>. The coach checks your melody only. For tajweed, recite to a teacher.</p>
       <p id="progress" class="small"></p>
+      <button type="button" id="reHome" class="plain">Change home</button>
     </section>
   </div>
 </main>
-<script src="detector.js?v=4"></script>
-<script src="data.js?v=4"></script>
-<script src="coach.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="detector.js?v=5"></script>
+<script src="data.js?v=5"></script>
+<script src="fatiha.js?v=5"></script>
+<script src="coach.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
