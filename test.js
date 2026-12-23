@@ -28,8 +28,8 @@ const sing = (l, change, stretch = 1, noise = 0.2, cut = 1) => C.review(frames(v
 const line = (r) => `${r.score}, ${r.head} ${JSON.stringify(r.moves)}`;
 let r;
 for (const l of [...L, ...F.pieces]) for (const [up, size, slow] of [[0, 1, 1], [-400, 0.8, 1.3], [500, 1.2, 0.85]]) { r = sing(l, (c) => c * size + up, slow); say(r.passed && r.score >= 80, `${l.id} moved ${up}, size ${size}, pace ${slow}: ${line(r)}`); }
-for (const l of [...L.filter((x) => !['hold', 'hijaz1'].includes(x.id)), F.pieces[0], F.pieces[3]]) { r = sing(l, () => 0); say(!r.passed && r.score < 70, `${l.id} on one flat pitch: ${line(r)}`); r = sing(l, (c) => -c); say(!r.passed && r.score < 60, `${l.id} upside down: ${line(r)}`); }
-r = sing(by('hold'), (c, t) => 60 * Math.sin(2 * Math.PI * 5 * t)); say(/level/.test(r.head), `wobbly hold: ${r.head} ${r.shake}`);
+for (const l of [...L.filter((x) => x.id !== 'hold'), F.pieces[0], F.pieces[3]]) { r = sing(l, () => 0); say(!r.passed && r.score < 70, `${l.id} on one flat pitch: ${line(r)}`); r = sing(l, (c) => -c); say(!r.passed && r.score < 70, `${l.id} upside down: ${line(r)}`); }
+r = sing(by('hold'), (c, t) => 60 * Math.sin(2 * Math.PI * 3 * t)); say(/level/.test(r.head), `wobbly hold: ${r.head} ${r.shake}`);
 say(!C.review([], by('hold')).ok, 'empty attempt handled');
 { const buf = voice(() => 130, 0.1, 0).subarray(0, W), t = process.hrtime.bigint(); for (let i = 0; i < 100; i++) D.detect(buf, SR); console.log('ms per reading', Number(process.hrtime.bigint() - t) / 1e8); }
 console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);

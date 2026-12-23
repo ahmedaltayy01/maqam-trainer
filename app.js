@@ -1,23 +1,28 @@
 (function () {
   const $ = (id) => document.getElementById(id);
-  const FREE = { id: 'free', mode: 'lab', title: 'See your voice', hint: 'Hum, slide or recite. The line follows you live.', steps: null };
-  const SONGS = FATIHA.pieces.map((p) => ({ ...p, mode: 'fatiha', hint: 'Copy how his voice moves. Any height and any pace are fine.' }));
-  const isLesson = (l) => !!(l.steps || l.line);
-  const ALL = [FREE, ...LESSONS, ...SONGS], KEY = 'maqam-trainer-v1';
-  let store = { home: 0, log: [], speak: false };
+  const FREE = { id: 'free', mode: 'lab', title: 'See your voice', hint: 'Hum, slide or recite. The line follows you live.', line: null };
+  const SONGS = FATIHA.pieces.map((p) => ({ ...p, mode: 'fatiha', hint: 'Copy how his voice moves. Any height and any pace are fine.', audio: FATIHA.audio, home: FATIHA.home, who: 'Yasser al-Dossari', src: 'taraweeh 1434 AH' }));
+  const EARS = Ear.GAMES.map((x) => ({ ...x, mode: 'ear' }));
+  const isLesson = (l) => !!l.line;
+  const ALL = [...EARS, FREE, ...LESSONS, ...SONGS], KEY = 'maqam-trainer-v1';
+  let store = { home: 0, log: [], speak: false, ear: [], earLevel: 2 };
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  const known = (l) => l.v >= 7; // scores from before version 7 were judged differently
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
-  let revived = 0, micNode, tapNode, slow = false, loud = 0, ctx, stream, rec, lastUrl, busy = '', lesson = ALL[0], hidden = false;
-  let track = Detector.listener(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], tip = null, attempt = null, result = null, playAt = -1, tick = null, voices = [];
+  let revived = 0, micNode, tapNode, slow = false, loud = 0, ctx, stream, rec, lastUrl, busy = '', lesson = FREE, hidden = false;
+  let track = Detector.listener(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], tip = null, attempt = null, result = null;
 
-  async function mic() {
+  let opening = null; // two quick taps must not open the microphone twice
+  function mic() { return opening || (opening = openMic().finally(() => { opening = null; })); }
+  async function openMic() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     await ctx.resume();
     if (stream && stream.getAudioTracks()[0].readyState === 'live') return;
     // Phone clean up filters bend pitch and volume, so ask for the raw microphone.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    micNode = ctx.createMediaStreamSource(stream); // kept in a variable: Safari can drop an unreferenced one and go silent
+    if (lesson.mode === 'ear' && !$('app').hidden) { micOff(); return; } // he went to the ear pages while it was opening
+    untap(); micNode = ctx.createMediaStreamSource(stream); // kept in a variable: Safari can drop an unreferenced one and go silent
     await tap(); track = Detector.listener(store.level); air = Detector.airMeter();
   }
   // The microphone is recorded without a break on the sound system's own clock and read in even steps of a sixtieth of a second.
@@ -29,12 +34,16 @@
     const t = new Float32Array(tape.length + chunk.length); t.set(tape); t.set(chunk, tape.length); tape = t; lastChunk = now;
     for (let i = 0; i < chunk.length; i += 9) if (Math.abs(chunk[i]) > 1e-7) { lastSound = now; break; }
   }
+  // Takes the old recorder off completely. Left on, it and the new one would both write to the tape and garble the voice.
+  function untap() {
+    if (tapNode) { if (tapNode.port) { tapNode.port.onmessage = null; tapNode.port.postMessage('stop'); } else tapNode.onaudioprocess = null; }
+    [micNode, tapNode].forEach((n) => { try { if (n) n.disconnect(); } catch (e) {} }); micNode = tapNode = null; zero = 0; tape = new Float32Array(0);
+  }
   async function tap() {
-    if (tapNode) { try { tapNode.disconnect(); } catch (e) {} }
     zero = 0; tape = new Float32Array(0); lastSound = lastChunk = performance.now(); const quiet = ctx.createGain(); quiet.gain.value = 0;
     try {
-      const code = "registerProcessor('tap',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0}process(i){const c=i[0]&&i[0][0];if(c)for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.b.slice());this.n=0}}return true}})";
-      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      const code = "registerProcessor('tap',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.n=0;this.on=true;this.port.onmessage=()=>{this.on=false}}process(i){const c=i[0]&&i[0][0];if(c)for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.b.slice());this.n=0}}return this.on}})";
+      if (!ctx.tapped) { const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url); ctx.tapped = true; }
       tapNode = new AudioWorkletNode(ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 }); tapNode.port.onmessage = (e) => take(e.data);
     } catch (e) { tapNode = ctx.createScriptProcessor(1024, 1, 1); tapNode.onaudioprocess = (e2) => take(new Float32Array(e2.inputBuffer.getChannelData(0))); }
     micNode.connect(tapNode); tapNode.connect(quiet); quiet.connect(ctx.destination);
@@ -51,7 +60,7 @@
   // iPhones can leave the microphone switched on but silent after playing sound or changing headphones.
   async function revive() {
     const wasTurn = busy === 'turn';
-    try { stream.getTracks().forEach((t) => t.stop()); const old = ctx; ctx = null; stream = null; tapNode = null; zero = 0; if (old) old.close().catch(() => {}); await mic(); if (wasTurn) { busy = ''; await turn(); } }
+    try { stream.getTracks().forEach((t) => t.stop()); untap(); const old = ctx; ctx = null; stream = null; if (old) old.close().catch(() => {}); await mic(); if (wasTurn) { busy = ''; await turn(); } }
     catch (e) { busy = ''; say('The microphone went silent', 'Press Your turn to switch it back on.'); buttons(); }
   }
   function micProblem(e) {
@@ -102,53 +111,27 @@
     $('findHome').textContent = finding ? 'Turn on the microphone' : 'Start practising'; $('homeBox').hidden = !finding; $('homeMsg').textContent = finding ? 'When it is on, hum one low, relaxed note for three seconds.' : '';
   }
 
-  const base = () => lesson.line ? FATIHA.home : store.home * (store.home < 110 ? 1.35 : store.home < 150 ? 1.15 : 1);
+  const base = () => lesson.line ? lesson.home : store.home;
 
-  // ---- The model voice: a buzz shaped like an open vowel, so there is a voice to copy, not an instrument
-  function sing(l, from) {
-    const src = ctx.createOscillator(), out = ctx.createGain(), end = from + Coach.duration(l), key = base();
-    // Built from the tones of a throat that opens softly, so it is easy to hear on a phone speaker and pleasant to copy.
-    const n = 40, re = new Float32Array(n), im = new Float32Array(n); for (let h = 1; h < n; h++) im[h] = 1 / Math.pow(h, 1.35);
-    src.setPeriodicWave(ctx.createPeriodicWave(re, im));
-    for (let t = 0; t <= end - from; t += 0.015) src.frequency.setValueAtTime(key * 2 ** ((Coach.heightAt(l, t) + 9 * Math.min(1, t) * Math.sin(2 * Math.PI * 5.1 * t)) / 1200), from + t);
-    [[700, 5, 1], [1150, 7, 0.75], [2600, 9, 0.35]].forEach(([f, q, v]) => { const b = ctx.createBiquadFilter(), w = ctx.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; w.gain.value = v; src.connect(b); b.connect(w); w.connect(out); });
-    const low = ctx.createBiquadFilter(), lg = ctx.createGain(); low.type = 'lowpass'; low.frequency.value = 500; lg.gain.value = 0.45; src.connect(low); low.connect(lg); lg.connect(out);
-    out.gain.setValueAtTime(0, from); out.gain.linearRampToValueAtTime(0.9, from + 0.1); out.gain.setValueAtTime(0.9, end - 0.15); out.gain.linearRampToValueAtTime(0, end);
-    out.connect(ctx.destination); src.start(from); src.stop(end + 0.05); voices.push(src);
-  }
-  function stopSound() { voices.forEach((v) => { try { v.stop(); } catch (e) {} }); voices = []; if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); reciter.pause(); clearTimeout(tick); if (lesson.line) lightWord(-1); }
-  const player = new Audio();
-  // al-Dossari's recording plays straight from the site that publishes it.
-  const reciter = new Audio(); reciter.preload = 'auto'; reciter.preservesPitch = reciter.webkitPreservesPitch = true; let reciterFails = false, ready = false;
-  const within = () => reciter.currentTime - lesson.at;
+  function stopSound() { if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); Reciter.stop(); if (lesson.line) lightWord(-1); }
+  const player = new Audio(); // the learner's own last try
 
   // ---- Listen, copy, coach
   async function listen() {
     if (busy === 'turn') return;
-    stopSound(); if (!ctx) try { await mic(); } catch (e) { say('Microphone needed', micProblem(e)); return; }
-    attempt = null; result = null; buttons();
-    if (lesson.line && !(reciterFails && performance.now() - reciterFails < 20000)) {
-      const mine = lesson; ready = false; busy = 'listen'; playAt = -1; buttons();
-      say('Listen to al-Dossari', 'Follow the words and the blue line. Hear where it leaves home and where it comes back.');
-      try {
-        if (reciter.error) reciter.load();
-        reciter.muted = true; const started = reciter.play(); started.catch(() => {});
-        if (reciter.readyState < 1) await Promise.race([started, new Promise((ok, no) => { reciter.addEventListener('loadedmetadata', ok, { once: true }); reciter.addEventListener('error', no, { once: true }); setTimeout(no, 12000); })]);
-        await started;
-        if (lesson !== mine || busy !== 'listen') return;
-        reciter.playbackRate = slow ? 0.75 : 1; reciter.volume = 1; const there = new Promise((ok) => { reciter.addEventListener('seeked', ok, { once: true }); setTimeout(ok, 3000); });
-        reciter.currentTime = lesson.at; await there; if (lesson !== mine || busy !== 'listen') return; reciter.muted = false; ready = true;
-      } catch (e) { if (lesson !== mine || (e && e.name === 'AbortError')) return; if (e && e.name === 'NotAllowedError') { busy = ''; buttons(); say('Press Listen once more', 'Your phone needs one more tap before it plays sound.'); return; } reciterFails = performance.now(); busy = ''; await listen(); say('The recitation did not load', 'So this is the guide voice with the same melody. Check your connection, then press Listen again to hear al-Dossari.'); }
-      return;
+    if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); const mine = lesson; attempt = null; result = null; busy = 'listen'; buttons();
+    say('Listen to ' + lesson.who, 'Follow the words and the blue line. Hear where it leaves home and where it comes back.');
+    try { await Reciter.play(lesson.audio, lesson.at, Coach.duration(lesson), slow ? 0.75 : 1); }
+    catch (e) {
+      if (lesson !== mine || busy !== 'listen') return; busy = ''; buttons();
+      if (e && e.name === 'NotAllowedError') say('Press Listen once more', 'Your phone needs one more tap before it plays sound.');
+      else say('The recitation did not load', 'Check your connection, then press Listen again. You can still press Your turn and follow the blue line.');
     }
-    await ctx.resume(); busy = 'listen'; playAt = ctx.currentTime + 0.1; sing(lesson, playAt);
-    say('Listen first', 'Hear where home is, then follow where the sound goes. Copy it when it finishes.'); buttons();
-    tick = setTimeout(() => { busy = ''; playAt = -1; buttons(); }, Coach.duration(lesson) * 1000 + 300);
   }
   async function turn() {
     if (busy === 'turn') { finish(); return; }
     stopSound(); try { await mic(); } catch (e) { say('Microphone needed', micProblem(e)); return; }
-    busy = 'turn'; result = null; playAt = -1; attempt = { start: 0, last: 0, armed: performance.now() + 200, frames: [], airs: [], shift: 0 }; track.record();
+    busy = 'turn'; result = null; attempt = { start: 0, last: 0, armed: performance.now() + 200, frames: [], airs: [], shift: 0 }; track.record();
     say('Go when you are ready', 'Follow the moving dot if it helps, or take your own time. It stops when you do.'); buttons();
     try { const chunks = []; rec = new MediaRecorder(stream); rec.ondataavailable = (e) => chunks.push(e.data); rec.onstop = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })); buttons(); }; rec.start(); } catch (e) { rec = null; }
   }
@@ -156,16 +139,16 @@
     if (rec && rec.state !== 'inactive') rec.stop();
     const clean = track.take().filter((f) => f.at >= attempt.armed), t0 = clean.length ? clean[0].at : 0, key = base();
     busy = ''; if (lesson.line) lightWord(-1);
-    result = Coach.review(clean.map((f) => ({ t: (f.at - t0) / 1000, c: Detector.cents(f.hz, key), clear: f.clear, rms: f.rms })), lesson, Coach.normal(store.log.filter((l) => l.v === 7)));
+    result = Coach.review(clean.map((f) => ({ t: (f.at - t0) / 1000, c: Detector.cents(f.hz, key), clear: f.clear, rms: f.rms })), lesson, Coach.normal(store.log.filter(known)));
     say(result.head, result.body, result.facts);
-    if (result.ok) { store.log.push({ v: 7, at: Date.now(), id: lesson.id, score: result.score, passed: result.passed, moves: result.moves, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); }
+    if (result.ok) { store.log.push({ v: 8, at: Date.now(), id: lesson.id, score: result.score, passed: result.passed, moves: result.moves, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); }
     if (store.speak && window.speechSynthesis) { const u = new SpeechSynthesisUtterance((result.head + '. ' + result.body).replace(/[\u0600-\u06FF\s]*[\u0600-\u06FF]/g, ' that word')); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); }
     buttons(); progress();
   }
 
   // ---- Drawing
-  const rest = (l) => { if (!isLesson(l)) return { lo: -400, hi: 900 }; const c = Coach.holds(l).map((h) => h.c); return { lo: Math.min(0, ...c) - 210, hi: Math.max(...c, 250) + 170 }; };
-  const YOU = '#D2570A', MATCH = '#0B7A5B', PACE = () => slow && lesson.line ? 0.75 : 1;
+  const rest = (l) => { if (!isLesson(l)) return { lo: -400, hi: 900 }; const c = Coach.holds(l).map((h) => h.c); return { lo: Math.min(0, ...c) - 210, hi: Math.max(Math.max(...c, 250) + 170, Math.max(...l.line) + 110) }; };
+  const YOU = '#D2570A', MATCH = '#0B7A5B', PACE = () => slow ? 0.75 : 1;
   const cv = $('chart'), g = cv.getContext('2d');
   function draw() {
     const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
@@ -204,14 +187,14 @@
       return;
     }
     const total = Coach.duration(lesson), used = attempt && !result && attempt.frames.length ? attempt.frames[attempt.frames.length - 1].t * PACE() : 0;
-    const span = Math.max(total, used) + 0.1, x = (t) => 16 + t / span * (W - 32), hs = Coach.holds(lesson);
+    const span = Math.max(total, used) + 0.1, x = (t) => 16 + t / span * (W - 32);
     // faint lanes for the steps of the lesson, named in words
-    const lanes = lesson.line ? [[-190, 'below home'], [105, 'small step'], [375, 'leap'], [490, 'top']] : hs.filter((h) => h.c).map((h) => [h.c, h.name.replace('the ', '')]);
+    const lanes = lesson.mode === 'lab' ? [] : [[-190, 'below home'], [105, 'small step'], [375, 'leap'], [490, 'top']];
     const used2 = new Set(); lanes.forEach(([c, n]) => { if (used2.has(c) || c < lo + 40 || c > hi - 20) return; used2.add(c); line(c, '#D3DFE3', 1.5, [2, 7]); });
     if (result && result.mark) { const p = x(Math.max(0, result.mark.a)), q = Math.min(W - 6, Math.max(x(result.mark.b), p + 60)); g.fillStyle = '#FBE3D1'; g.beginPath(); g.rect(p, 4, q - p, H - 8); g.fill(); line(0, '#10262B', 2); }
     const showing = !hidden || busy !== 'turn';
     if (showing) {
-      const until = busy === 'listen' ? Math.max(0, playAt >= 0 ? ctx.currentTime - playAt : ready ? within() : 0) : total, pts = [];
+      const until = busy === 'listen' ? Reciter.time() || 0 : total, pts = [];
       for (let t = 0; t <= Math.min(total, until); t += 0.02) pts.push([x(t), y(Coach.heightAt(lesson, t))]);
       path(pts, '#C4D9F2', Math.abs(y(Coach.RANGE) - y(0)) * 2); path(pts, '#1D4F91', 2.5);
       g.font = "500 12px 'Readex Pro', sans-serif"; g.textAlign = 'right'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.fillStyle = '#45595E'; used2.forEach((c) => { const n = lanes.find((l) => l[0] === c)[1]; g.strokeText(n, W - 6, y(c) - 5); g.fillText(n, W - 6, y(c) - 5); });
@@ -232,7 +215,7 @@
 
   function loop() {
     requestAnimationFrame(loop);
-    if ($('app').hidden) return;
+    if ($('app').hidden || lesson.mode === 'ear') return;
     if (stream && ctx) {
       const now = performance.now(), key = isLesson(lesson) ? base() : store.home, news = heard();
       if (!document.hidden && busy !== 'listen' && now - Math.min(lastSound, lastChunk) > 1500 && now - revived > 5000) { revived = now; revive(); draw(); return; }
@@ -254,11 +237,11 @@
         else { const m = Coach.around(lesson, Math.max(0, (end.at - (attempt.start || end.at)) / 1000 * PACE())), v = c - (attempt.shift || 0); word = hidden ? 'Hearing you' : v < m.lo - Coach.RANGE ? 'Go up' : v > m.hi + Coach.RANGE ? 'Come down' : 'Good'; }
         if ((attempt.start && now - attempt.last > 1000) || now - (attempt.start || attempt.armed) > (Coach.duration(lesson) / PACE() * 1.8 + 4) * 1000) finish();
       }
-      if (busy === 'listen' && playAt < 0 && ready && !reciter.paused) {
-        const at = within(), len = Coach.duration(lesson); lightWord(at); reciter.volume = Math.max(0, Math.min(1, (len - at) / 0.12));
-        if (at >= len || reciter.ended) { reciter.pause(); busy = ''; lightWord(-1); buttons(); say('Now recite it back', 'Press Your turn. Go at your own pace, and keep every madd its proper length.'); }
-      }
       $('live').textContent = busy === 'listen' || result ? '' : word;
+    }
+    if (busy === 'listen') {
+      const at = Reciter.time(); if (at !== null) lightWord(at);
+      if (Reciter.over()) { busy = ''; lightWord(-1); buttons(); say('Now recite it back', 'Press Your turn. Go at your own pace, and keep every madd its proper length.'); }
     }
     draw();
   }
@@ -266,50 +249,58 @@
   // ---- Page
   function say(head, body, facts) {
     $('head').textContent = head; $('body').textContent = body;
-    const names = { moves: 'Movement', steady: 'Steadiness', start: 'Starting height', pace: 'Pace' }, f = $('facts'); f.textContent = '';
+    const names = { moves: 'Movement', steady: 'Steadiness', pace: 'Pace' }, f = $('facts'); f.textContent = '';
     Object.entries(facts || {}).forEach(([k, v]) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = names[k]; b.textContent = v;  d.append(a, b); f.append(d); });
   }
   function lightWord(t) { let on = -1; if (t >= 0) lesson.words.forEach((w, i) => { if (t >= w[1] - 0.05) on = i; }); [...$('ayah').children].forEach((s, i) => s.classList.toggle('on', i === on)); }
   function buttons() {
     $('score').hidden = !(result && result.ok);
-    $('youKey').hidden = !!(result && result.ok); $('goodKey').hidden = !(result && result.ok); $('workKey').hidden = !(result && result.ok && !result.passed); $('airKey').hidden = !!result || !!lesson.steps;
-    $('controls').hidden = !isLesson(lesson); $('slow').hidden = !lesson.line; $('slow').setAttribute('aria-pressed', slow); $('slow').textContent = slow ? 'Normal speed' : 'Slower';
+    $('youKey').hidden = !!(result && result.ok); $('goodKey').hidden = !(result && result.ok); $('workKey').hidden = !(result && result.ok && !result.passed); $('airKey').hidden = !!result;
+    $('controls').hidden = !isLesson(lesson); $('slow').setAttribute('aria-pressed', slow); $('slow').textContent = slow ? 'Normal speed' : 'Slower';
     $('turn').textContent = busy === 'turn' ? 'Stop' : result ? 'Try again' : 'Your turn'; $('turn').classList.toggle('rec', busy === 'turn');
     $('listen').disabled = busy === 'turn'; $('replay').disabled = !lastUrl || busy === 'turn';
     $('hide').textContent = hidden ? 'Show line' : 'Hide line'; $('hide').setAttribute('aria-pressed', hidden);
   }
   function progress() {
-    const day = new Date().toDateString(), log = store.log.filter((l) => l.v === 7), today = log.filter((l) => new Date(l.at).toDateString() === day), mine = log.filter((l) => l.id === lesson.id);
+    const day = new Date().toDateString(), log = store.log.filter(known), today = log.filter((l) => new Date(l.at).toDateString() === day), mine = log.filter((l) => l.id === lesson.id);
     $('progress').textContent = today.length + (today.length === 1 ? ' try' : ' tries') + ' today, ' + today.filter((l) => l.passed).length + ' with the right movement.' + (mine.length ? ' Here: best ' + Math.max(...mine.map((l) => l.score)) + ', last ' + mine[mine.length - 1].score + ' out of 100.' : '');
     if (result && result.ok) { $('score').hidden = false; $('score').textContent = result.score; $('score').className = result.passed ? 'pass' : 'work'; } else $('score').hidden = true;
   }
+  // The ear pages need no microphone. Switching it off there also lets an iPhone play the recitation at full quality.
+  function micOff() { if (!stream) return; untap(); stream.getTracks().forEach((t) => t.stop()); stream = null; if (ctx) ctx.suspend().catch(() => {}); }
   function choose(l) {
     stopSound(); if (busy === 'turn' && rec && rec.state !== 'inactive') rec.stop();
-    lesson = l; busy = ''; trail = []; tip = null; view = rest(l); $('copyKey').hidden = !isLesson(l); $('credit').hidden = !l.line;
-    const box2 = $('ayah'); box2.hidden = !l.line; box2.textContent = '';
-    if (l.line) { l.words.forEach((w, i) => { const s = document.createElement('span'); s.textContent = w[0]; box2.append(s, i < l.words.length - 1 ? ' ' : ''); }); if (!reciter.src) { reciter.src = FATIHA.audio; reciter.load(); } } airs = []; attempt = result = null; playAt = -1; lastUrl = null;
-    $('title').textContent = l.title; $('hint').textContent = l.hint;
+    const ear = l.mode === 'ear'; busy = ''; lesson = l;
+    if (!ear && finding) { Ear.close(); startPage(); $('app').hidden = true; $('start').hidden = false; return; } // home comes first
+    trail = []; tip = null; airs = []; attempt = result = null; lastUrl = null;
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === l.mode));
     const box = $('lessons'); box.textContent = '';
     ALL.filter((x) => x.mode === l.mode).forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = x.title; b.setAttribute('aria-pressed', x === l); b.onclick = () => choose(x); box.append(b); if (x === l) requestAnimationFrame(() => { box.scrollLeft = b.offsetLeft - box.offsetLeft - 12; }); });
-    if (l.line) say('Listen, then recite', 'Press Listen to hear al-Dossari. Then press Your turn and recite the same words.');
-    else if (l.steps) say('Listen, then copy', 'Press Listen to hear it. Then press Your turn and copy the movement on an open aah, at any height that is easy for you.');
+    $('voice').hidden = ear; if (ear) { micOff(); Ear.open(l.id); return; }
+    Ear.close(); if (!stream) mic().catch((e) => say('Microphone needed', micProblem(e)));
+    view = rest(l); $('copyKey').hidden = !l.line;
+    const words = $('ayah'); words.hidden = !l.line; words.textContent = '';
+    if (l.line) { l.words.forEach((w, i) => { const s = document.createElement('span'); s.textContent = w[0]; words.append(s, i < l.words.length - 1 ? ' ' : ''); }); Reciter.load(l.audio); }
+    $('credit').hidden = !l.line; if (l.line) { const site = new URL(l.audio).hostname; $('creditWho').textContent = l.who + ', ' + l.src; $('creditSite').textContent = site.includes('altilawat') ? 'yaldosry.com' : site.replace(/^(www|media)\./, ''); $('creditSite').href = site.includes('altilawat') ? FATIHA.page : l.audio; }
+    $('title').textContent = l.title; $('hint').textContent = l.hint;
+    if (l.line) say('Listen, then recite', 'Press Listen to hear ' + l.who + '. Then press Your turn and recite the same words, at any height that is easy for you.');
     else say('This is your detector', 'Hold an open sound like aah, eeh or mmm and watch how level the line stays. Letters with no pitch of their own, like ف and ق, show as dots, and the line picks up again on the vowel.');
     buttons(); progress();
   }
-  async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson); }
+  async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson.mode === 'ear' ? FREE : lesson); }
+  $('earFirst').onclick = () => { $('start').hidden = true; $('app').hidden = false; choose(lesson.mode === 'ear' ? lesson : EARS[0]); };
   document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => choose(ALL.find((l) => l.mode === b.dataset.mode)));
   $('turn').onclick = turn; $('listen').onclick = listen;
   $('replay').onclick = () => { stopSound(); player.src = lastUrl; player.play(); };
-  $('slow').onclick = () => { slow = !slow; reciter.playbackRate = slow ? 0.75 : 1; buttons(); };
+  $('slow').onclick = () => { slow = !slow; if (busy === 'listen') Reciter.speed(slow ? 0.75 : 1); buttons(); };
   $('hide').onclick = () => { hidden = !hidden; buttons(); };
   $('speak').checked = store.speak; $('speak').onchange = (e) => { store.speak = e.target.checked; save(); };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (busy === 'turn') finish(); else if (busy === 'listen') { stopSound(); busy = ''; playAt = -1; buttons(); } return; }
+    if (document.hidden) { if (busy === 'turn') finish(); else if (busy === 'listen') { stopSound(); busy = ''; buttons(); } return; }
     // Coming back from another app, iPhones pause the sound system and can end the microphone.
-    if (ctx) mic().catch(() => say('The microphone stopped', 'Press Your turn to switch it back on.'));
+    if (ctx && lesson.mode !== 'ear' && !$('app').hidden) mic().catch(() => say('The microphone stopped', 'Press Your turn to switch it back on.'));
   });
-  startPage();
+  Ear.init(store, save); startPage();
   window.__trainer = { get busy() { return busy; }, get shift() { return attempt && attempt.shift; }, get store() { return store; }, get result() { return result; } };
   loop();
 })();

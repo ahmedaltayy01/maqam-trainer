@@ -1,7 +1,6 @@
 // Compares the shape of an attempt with the shape of the model. Pure functions, no page code.
 // What matters: does the voice move the right way, by roughly the right amount. Any starting height and any pace are fine.
 (function (root) {
-  const GLIDE = 0.28;        // seconds between steps in the lessons we build
   const LINE_STEP = 0.04;    // seconds between points of a line measured from a reciter
   const RANGE = 90;          // how far from the model still counts as matching; the blue band is drawn this wide
   const SHAKE = 16;          // spread of a held sound above which it is worth a gentle word
@@ -25,7 +24,6 @@
 
   // The held levels of a lesson, in order. Neighbours that are nearly the same height count as one.
   function holds(lesson) {
-    if (lesson.steps) { let t = 0; return lesson.steps.map((s) => { const h = { from: t, to: t + s.d, c: s.c, name: s.name }; t = h.to + GLIDE; return h; }); }
     return merge(lesson.holds);
   }
   function merge(list) {
@@ -37,15 +35,9 @@
     const keep = out.filter((h) => h.to - h.from >= 0.26); // shorter ones are ornaments, too quick to ask of a learner
     return keep.length < out.length ? merge(keep) : keep;
   }
-  const duration = (lesson) => { if (lesson.line) return (lesson.line.length - 1) * LINE_STEP; const l = holds(lesson); return l[l.length - 1].to; };
+  const duration = (lesson) => (lesson.line.length - 1) * LINE_STEP;
   function heightAt(lesson, t) {
-    if (lesson.line) { const g = guide(lesson), x = Math.max(0, Math.min(g.length - 1.001, t / LINE_STEP)), k = Math.floor(x); return g[k] + (g[k + 1] - g[k]) * (x - k); }
-    const l = holds(lesson);
-    for (let i = 0; i < l.length; i++) {
-      if (t <= l[i].to) return l[i].c;
-      const nx = l[i + 1]; if (nx && t < nx.from) { const x = (t - l[i].to) / GLIDE; return l[i].c + (nx.c - l[i].c) * x * x * (3 - 2 * x); }
-    }
-    return l[l.length - 1].c;
+    const g = guide(lesson), x = Math.max(0, Math.min(g.length - 1.001, t / LINE_STEP)), k = Math.floor(x); return g[k] + (g[k + 1] - g[k]) * (x - k);
   }
   // The lowest and highest the model goes around a moment: used for live cues, so being a little early or late is never wrong.
   function around(lesson, t, w = 0.4) { let lo = Infinity, hi = -Infinity; for (let u = t - w; u <= t + w; u += 0.05) { const c = heightAt(lesson, Math.max(0, u)); lo = Math.min(lo, c); hi = Math.max(hi, c); } return { lo, hi }; }
@@ -75,6 +67,9 @@
     const mt = mean(fr.map((f) => f.t)), mc = mean(fr.map((f) => f.c)); let a = 0, b = 0; for (const f of fr) { a += (f.t - mt) * (f.c - mc); b += (f.t - mt) ** 2; }
     const k = b ? a / b : 0; return Math.sqrt(mean(fr.map((f) => (f.c - mc - k * (f.t - mt)) ** 2)));
   }
+
+  // Closing a consonant dips the pitch for a moment. That is speech, not shaking, so short dips are left out.
+  function calmly(fr) { const m = med(fr.map((f) => f.c)), near = fr.filter((f) => Math.abs(f.c - m) < 110); return near.length >= fr.length * 0.65 ? near : fr; }
 
   // Is a move close enough? The right way, and between about half and one and a half times the size.
   function judge(want, got) {
@@ -115,19 +110,19 @@
     // Green follows the judgement: a stretch is good if the move into it was good. Small ornaments in recitation only need to be near.
     const line = f.map((p) => {
       const t = place(p.t), c = p.c - shift, m = around(lesson, t, 0.12), near = c >= m.lo - RANGE && c <= m.hi + RANGE; let k = 0; while (k < hs.length - 1 && t > hs[k].to + 0.02) k++;
-      const mv = moves[k - 1]; return { t, c, own: p.t, good: !mv || mv.ok || (!!lesson.line && Math.abs(mv.want) < 150 && near) };
+      const mv = moves[k - 1]; return { t, c, own: p.t, good: !mv || mv.ok || (Math.abs(mv.want) < (lesson.least || 150) && near) };
     });
 
-    const model = (h) => { const own = []; for (let t = h.from; t <= h.to; t += 0.02) own.push({ t, c: heightAt(lesson, t) }); return spread(own); };
-    const shakes = hs.filter((h) => h.b - h.a > 0.6).map((h) => ({ h, v: Math.sqrt(Math.max(0, spread(f.filter((p) => p.t >= h.a + (h.b - h.a) * 0.22 && p.t <= h.b - (h.b - h.a) * 0.22)) ** 2 - model(h) ** 2)) })).sort((a, b) => b.v - a.v), shaky = shakes[0] || { v: 0 };
-    const least = lesson.line ? SHAKE + 8 : SHAKE, limit = Math.max(least, Math.min(35, (me.shake || 0) * 1.15)), clear = med(hs.flatMap((h) => h.fr.map((p) => p.clear)));
+    const model = (h) => { const own = []; for (let t = h.from; t <= h.to; t += 0.02) own.push({ t, c: heightAt(lesson, t) }); return spread(calmly(own)); };
+    const shakes = hs.filter((h) => h.b - h.a > 0.6).map((h) => ({ h, v: Math.sqrt(Math.max(0, spread(calmly(f.filter((p) => p.t >= h.a + (h.b - h.a) * 0.22 && p.t <= h.b - (h.b - h.a) * 0.22))) ** 2 - model(h) ** 2)) })).sort((a, b) => b.v - a.v), shaky = shakes[0] || { v: 0 };
+    const least = moves.length ? SHAKE + 8 : SHAKE, limit = Math.max(least, Math.min(35, (me.shake || 0) * 1.15)), clear = med(hs.flatMap((h) => h.fr.map((p) => p.clear)));
     const w = moves.map((m) => Math.min(300, Math.abs(m.want)) + 60), shape = moves.length ? moves.reduce((s, m, i) => s + w[i] * m.mark, 0) / w.reduce((a, b) => a + b, 0) : 1;
     const steady = Math.max(0, Math.min(1, 1 - (shaky.v - 12) / 50)), fit = line.filter((p) => { const m = around(lesson, p.t, 0.12); return p.c >= m.lo - RANGE && p.c <= m.hi + RANGE; }).length / line.length;
     const score = Math.round(100 * (moves.length ? 0.7 * shape + 0.2 * fit + 0.1 * steady : 0.35 + 0.65 * steady));
 
     // One thing to work on: the biggest move that did not come out. In recited words the small ornaments never fail an attempt.
-    const must = moves.filter((m) => !m.ok && (!lesson.line || Math.abs(m.want) >= 150)).sort((a, b) => Math.abs(b.want) * (1 - b.mark) - Math.abs(a.want) * (1 - a.mark)), miss = must[0];
-    const word = (h) => lesson.words && h.word !== undefined ? lesson.words[h.word][0] : '', on = (h) => word(h) ? 'on ' + word(h) : 'at ' + h.name, to = (h) => word(h) || h.name;
+    const must = moves.filter((m) => !m.ok && Math.abs(m.want) >= (lesson.least || 150)).sort((a, b) => Math.abs(b.want) * (1 - b.mark) - Math.abs(a.want) * (1 - a.mark)), miss = must[0];
+    const word = (h) => lesson.words[h.word][0], on = (h) => word(h) ? 'on ' + word(h) : 'at ' + h.name, to = (h) => word(h) || h.name;
     let head, body, mark = null;
     if (miss) {
       const up = miss.want > 0; mark = { a: miss.from.to - 0.05, b: Math.max(miss.to.to, miss.from.to + 0.4) };
@@ -135,16 +130,15 @@
       else if (miss.how === 'too small') { head = up ? 'Right direction, go further up' : 'Right direction, come further down'; body = 'You moved the right way ' + on(miss.to) + ', but only part of it. ' + (up ? 'Push the sound further up without getting louder.' : 'Let it drop all the way before you hold it.'); }
       else { head = up ? 'Right direction, a bit too far up' : 'Right direction, a bit too far down'; body = 'You moved the right way ' + on(miss.to) + ', then went past it. Slide more slowly and stop when it matches.'; }
     } else if (!moves.length) {
-      head = shaky.v <= 12 ? 'Very steady' : shaky.v <= limit ? 'Good, steady hold' : 'Keep it level'; body = shaky.v <= limit ? 'That is the control you need for every long vowel.' : 'The line wobbled. Take a lower breath, use less volume, and let the air run evenly.';
+      head = shaky.v <= 12 ? 'Very steady' : shaky.v <= limit ? 'Good, steady hold' : 'Keep it level'; body = shaky.v <= limit ? 'That is the control you need for every long madd.' : 'The line wobbled. Take a lower breath, use less volume, and let the air run evenly.';
     } else {
       const close = moves.every((m) => m.how === 'close'), all = moves.every((m) => m.ok); head = close ? 'Excellent, that matches' : 'Good, the movement is right';
       body = shaky.v > limit ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, hold the long sounds a little steadier.' : last < total * 0.6 ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, stretch the long vowels a little more.' : close ? 'Try it with the line hidden, so your ear does the work.' : 'It does not need to be exact. Repeat it a few times and it will tighten up by itself.';
     }
-    const right = moves.filter((m) => m.ok).length, off = shift - 1200 * Math.round(shift / 1200);
+    const right = moves.filter((m) => m.ok).length;
     const facts = {}; if (moves.length) facts.moves = right + ' of ' + moves.length + ' right';
     facts.steady = shaky.v <= 12 ? 'Very steady' : shaky.v <= limit ? 'Steady' : 'A little shaky';
-    if (!lesson.line) facts.start = Math.abs(off) <= 70 ? 'Same as the guide' : (off > 0 ? 'Higher' : 'Lower') + ' than the guide, which is fine';
-    facts.pace = last > total * 1.25 ? 'Slower than the guide, which is fine' : last < total * 0.7 ? 'Quicker than the guide' : 'Like the guide';
+    facts.pace = last > total * 1.25 ? 'Slower than his, which is fine' : last < total * 0.7 ? 'Quicker than his' : 'Like his';
     return { ok: true, passed: !miss, head, body, mark, facts, score, shift: Math.round(shift), line, moves: moves.map((m) => ({ want: Math.round(m.want), got: Math.round(m.got), how: m.how })), shake: Math.round(shaky.v), clear: +clear.toFixed(3), seconds: +last.toFixed(1) };
   }
 

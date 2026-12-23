@@ -34,6 +34,15 @@ header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-i
 .hint{color:#45595E;margin-top:-10px}
 .card{background:#fff;border-radius:20px;padding:12px 14px 14px}
 #chart{display:block;width:100%;height:250px}
+#earChart{display:block;width:100%;height:230px}
+#earWho{margin-top:8px}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.answers button{min-height:56px;font-size:16px;background:#fff;color:#10262B;border-color:#A9BBC1;padding:0 10px}
+.answers button:disabled{color:#45595E}
+.answers button[aria-pressed=true]{border-color:#1D4F91;color:#1D4F91;font-weight:600}
+.answers button.yes{background:#0B7A5B;border-color:#0B7A5B;color:#fff;font-weight:600}
+.answers button.no{background:#FBE3D1;border-color:#A84306;color:#7A2F02}
+.controls button.primary:only-child{grid-column:1/-1}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#45595E}
 .legend span{display:flex;align-items:center;gap:8px}
 .legend i{width:22px;border-radius:5px}
@@ -57,17 +66,19 @@ dd.fix{color:#A84306}
   h1{font-size:32px}
   .app{padding:28px 36px;gap:22px}
   .cols{grid-template-columns:minmax(0,1fr) 330px;gap:32px}
-  #chart{height:400px}
+  #chart,#earChart{height:400px}
+  .answers{grid-template-columns:repeat(4,1fr)}
   .controls{display:flex}
 }
 /* On a phone the coach's words sit right under the line, above the buttons. */
 @media(max-width:899px){
   .cols{display:flex;flex-direction:column;gap:14px}
   .cols>section{display:contents}
-  .verdict,#body{order:1}
-  #body{margin-top:-8px}
+  .verdict,#body,#earHead,#earBody{order:1}
+  #body,#earBody{margin-top:-8px}
+  .answers{order:2}
   .controls{order:2}
-  #facts,.check,#progress,#credit,#reHome{order:3}
+  #earProgress,#facts,.check,#progress,#credit,#reHome{order:3}
   .tabs{flex:1}
   .tabs button{flex:1;padding:0 6px}
   #reHome{align-self:flex-start}

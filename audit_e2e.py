@@ -1,8 +1,8 @@
 # Full audit: every lesson and button, in Chrome's and Safari's engines, with a real voice and room noise as the microphone.
-# CLIPS = folder with the voice clips (48k mono float .raw), RECITER = local copy of the recitation. Neither is stored here.
+# CLIPS = folder with the voice clips (48k mono float .raw), MAP = json of recitation address to local copy. Neither is stored here.
 import os, sys, json, threading, http.server, functools
 from playwright.sync_api import sync_playwright
-CLIPS=os.environ['CLIPS']; REC=os.environ.get('RECITER'); PORT=int(os.environ.get('PORT','8124')); SHOT=os.environ.get('SHOTS','/tmp/audit')
+CLIPS=os.environ['CLIPS']; MAP=json.load(open(os.environ['MAP'])); PORT=int(os.environ.get('PORT','8124')); SHOT=os.environ.get('SHOTS','/tmp/audit')
 os.makedirs(SHOT,exist_ok=True)
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(s,*a): pass
@@ -13,22 +13,22 @@ MOCK='''(()=>{const M=window.MediaDevices?MediaDevices.prototype:(navigator.medi
 M.getUserMedia=async()=>{const c=window.__c=new (window.AudioContext||webkitAudioContext)({sampleRate:48000});await c.resume();const d=window.__d=c.createMediaStreamDestination(),n=c.createBuffer(1,96000,48000),x=n.getChannelData(0);for(let i=0;i<96000;i++)x[i]=NOISE*((Math.random()-.5)*2+Math.sin(i*2*Math.PI*100/48000)*.6);const s=window.__n=c.createBufferSource();s.buffer=n;s.loop=true;s.connect(d);s.start();window.__mics=(window.__mics||0)+1;return d.stream;};
 window.__play=async(name)=>{const b=await(await fetch('/clips/'+name)).arrayBuffer(),f=new Float32Array(b),u=__c.createBuffer(1,f.length,48000);u.copyToChannel?u.copyToChannel(f,0):u.getChannelData(0).set(f);const s=window.__s=__c.createBufferSource(),g=__c.createGain();g.gain.value=GAIN;s.buffer=u;s.connect(g);g.connect(__d);s.start();return f.length/48000;};})()'''.replace('NOISE',os.environ.get('NOISE','0.0006')).replace('GAIN',os.environ.get('GAIN','0.15'))
 def audio(route):
-    if not REC: return route.abort()
-    d=open(REC,'rb').read(); h=route.request.headers.get('range')
+    if BLOCK or route.request.url not in MAP: return route.abort()
+    d=open(MAP[route.request.url],'rb').read(); h=route.request.headers.get('range')
     if h:
         a,_,z=h.replace('bytes=','').partition('-'); a=int(a or 0); z=int(z) if z else len(d)-1
         return route.fulfill(status=206,body=d[a:z+1],headers={'content-type':'audio/mpeg','accept-ranges':'bytes','content-range':f'bytes {a}-{z}/{len(d)}'})
     route.fulfill(status=200,body=d,headers={'content-type':'audio/mpeg','accept-ranges':'bytes'})
-bad=[]
+bad=[]; BLOCK=[]
 def check(ok,m):
     if not ok: bad.append(m)
     print(('  ok   ' if ok else '  FAIL ')+m)
 def run(engine,name,w,h,touch):
     print('==',name); b=engine.launch(args=['--autoplay-policy=no-user-gesture-required'] if name.startswith('Chrome') else [])
-    x=b.new_context(viewport={'width':w,'height':h},device_scale_factor=2 if touch else 1,has_touch=touch); g=x.new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q))); g.add_init_script(MOCK); g.route('**/media.altilawat.com/**',audio)
+    x=b.new_context(viewport={'width':w,'height':h},device_scale_factor=2 if touch else 1,has_touch=touch); g=x.new_page(); e=[]; g.on('pageerror',lambda q:e.append(str(q))); g.add_init_script(MOCK); g.route('**/*.mp3',audio)
     if os.environ.get('SLOW') and name.startswith(('Chrome','Desktop')): x.new_cdp_session(g).send('Emulation.setCPUThrottlingRate',{'rate':int(os.environ['SLOW'])})
     U=f'http://127.0.0.1:{PORT}/index.html'; g.goto(U); g.click('#findHome'); g.wait_for_timeout(1500); g.evaluate("__play('S_hold.raw')"); g.wait_for_selector('#app:not([hidden])',timeout=15000)
-    check(abs(g.evaluate('__trainer.store.home')-125)<4,'finds home from a real hum: %.0f'%g.evaluate('__trainer.store.home')); g.wait_for_timeout(2500)
+    check(abs(g.evaluate('__trainer.store.home')-125)<4,'finds home from a real hum: %.0f'%g.evaluate('__trainer.store.home')); g.wait_for_timeout(4500)
     words=[g.inner_text('#live')]
     for _ in range(15): words.append(g.inner_text('#live')); g.wait_for_timeout(70)
     check(set(words)=={'Quiet'},'chart stays blank when nobody speaks '+str(set(words)))
@@ -38,13 +38,42 @@ def run(engine,name,w,h,touch):
     for mode in ['lab','hijaz']:
         g.click(f'[data-mode={mode}]'); n=g.locator('#lessons button').count()
         for i in range(1 if mode=='lab' else 0,n):
-            g.locator('#lessons button').nth(i).click(); t=g.inner_text('#title'); ident={'Hold home steady':'hold','Slide up, then hold':'slide','Come down to home':'down','The small step':'hijaz1','The leap':'hijaz2','All the way up':'hijaz3','Return home':'hijaz4'}[t]
-            g.click('#listen'); g.wait_for_timeout(700); li=g.evaluate('__trainer.busy'); 
-            if ident=='hijaz3' and name=='Chrome phone': g.wait_for_timeout(1500); g.screenshot(path=f'{SHOT}/listen.png')
-            r=attempt(f'S_{ident}.raw'); check(li=='listen' and r and r['ok'] and r['passed'],f'{t}: fair try passes, {r and r["score"]}, {r and r["head"]}')
+            g.locator('#lessons button').nth(i).click(); t=g.inner_text('#title'); ident={'Hold one level':'hold','Rise, then hold':'slide','Come down to home':'down','The small step':'hijaz1','The leap':'hijaz2','All the way up':'hijaz3','Return home':'hijaz4'}[t]
+            g.click('#listen'); g.wait_for_function("Reciter.time()>0.8",timeout=15000); li=g.evaluate("[__trainer.busy,!!document.querySelector('#ayah .on')]")
+            if ident=='hijaz4': g.wait_for_timeout(1500); g.screenshot(path=f'{SHOT}/{name.split()[0]}-listen.png'); g.wait_for_function("document.getElementById('head').textContent.startsWith('Now recite')",timeout=15000)
+            r=attempt(f'S_{ident}.raw'); check(li==['listen',True] and r and r['ok'] and r['passed'],f'{t}: plays, fair try passes, {r and r["score"]}, {r and r["head"]}')
             g.screenshot(path=f'{SHOT}/{name.split()[0]}-{ident}.png')
             if ident in('hijaz2','slide'): r=attempt(f'B_{ident}.raw'); check(r and r['ok'] and not r['passed'],f'{t}: flat try is sent back, {r and r["score"]}, {r and r["head"]}'); g.screenshot(path=f'{SHOT}/{name.split()[0]}-{ident}-flat.png')
-    g.click('[data-mode=fatiha]'); g.click('#listen'); g.wait_for_function("document.querySelector('#ayah .on')",timeout=8000); check(True,'al-Dossari plays and the words light up'); g.wait_for_timeout(1800); g.screenshot(path=f'{SHOT}/{name.split()[0]}-reciter.png')
+    # Ear training
+    m0=g.evaluate('__mics'); g.click('[data-mode=ear]'); g.wait_for_timeout(300); check(g.evaluate("__d.stream.getTracks().every(t=>t.readyState==='ended')"),'the microphone is off on the ear pages')
+    def go(sel='#earControls .primary'):
+        g.click(sel); g.wait_for_function("['asking','meeting'].includes(Ear.now.state)",timeout=15000)
+    for k,game in enumerate(['move','home']):
+        g.locator('#lessons button').nth(k).click(); go(); g.wait_for_function('Reciter.time()>0.5'); seen=[]
+        for z in range(4):
+            q=g.evaluate("({a:Ear.now.q.ans,id:Ear.now.q.id,other:Ear.now.options.map(o=>o[0]).find(o=>o!==Ear.now.q.ans)})"); seen.append(q['id']); g.click(f"[data-answer={q['a'] if z%2==0 else q['other']}]"); h=g.inner_text('#earHead')
+            check(h.startswith('Right' if z%2==0 else 'Not this time') and g.locator('#earAnswers .yes').count()==1 and g.locator('#earAnswers .no').count()==z%2,f'{game}: {h}')
+            if z==1: g.click('#earControls button:nth-child(2)'); g.wait_for_function("Ear.now.state==='answered'&&Reciter.time()>0.5",timeout=15000)
+            if z<3: go()
+        check(len(set(seen))==4,f'{game}: no repeats')
+    g.locator('#lessons button').nth(2).click()
+    for m in g.evaluate('Ear.ORDER'): g.click(f'#earAnswers >> text="{m}"'); g.wait_for_function(f"Ear.now.state==='meeting'&&Ear.now.shown.m==='{m}'&&Reciter.time()>0.3",timeout=15000)
+    w=[]
+    for _ in range(3): g.click('#earAnswers >> text="Hijaz"'); g.wait_for_function("Ear.now.state==='meeting'&&Reciter.time()>0.2",timeout=15000); w.append(g.evaluate('Ear.now.shown.who'))
+    check(len(set(w))>1,'all eight maqamat play, and pressing again changes the reciter'); g.wait_for_timeout(2500); g.screenshot(path=f'{SHOT}/{name.split()[0]}-meet.png')
+    g.locator('#lessons button').nth(3).click(); go(); a1=g.inner_text('#earHead'); go(); a2=g.inner_text('#earHead'); check([a1,a2]==['This is Hijaz','This is Ajam'],'the first two maqamat are introduced by name'); go()
+    q=g.evaluate("({m:Ear.now.q.m,other:Ear.now.options.map(o=>o[0]).find(o=>o!==Ear.now.q.m)})"); g.click(f"[data-answer={q['other']}]"); check(g.inner_text('#earHead')==f"This is {q['m']}, not {q['other']}",'a wrong answer is named: '+g.inner_text('#earHead')); g.screenshot(path=f'{SHOT}/{name.split()[0]}-which.png')
+    g.click(f'#earControls >> text="Hear {q["other"]}"'); g.wait_for_function(f"Ear.now.shown.m==='{q['other']}'&&Ear.now.state==='answered'&&Reciter.time()>0.3",timeout=15000); check(True,'the two can be compared')
+    for z in range(12):
+        go()
+        if g.evaluate("Ear.now.state")=='meeting': break
+        g.click(f"[data-answer={g.evaluate('Ear.now.q.m')}]")
+    check(g.inner_text('#earHead')=='This is Saba' and g.evaluate('__trainer.store.earLevel')==3,f'a third maqam joins after enough right answers ({z})'); go(); check(g.evaluate('Ear.now.options.length')==3,'and is then one of the answers')
+    BLOCK.append(1); g.click('#earControls >> text="Skip"'); g.wait_for_function("document.getElementById('earHead').textContent.includes('did not load')||Ear.now.state==='asking'",timeout=20000); lost=g.inner_text('#earHead'); BLOCK.clear(); 
+    if 'did not' in lost: g.click('#earControls >> text="Skip"'); g.wait_for_function("Ear.now.state==='asking'",timeout=20000)
+    check(True,'a recitation that does not load: '+lost)
+    check(g.evaluate('__trainer.store.ear.length')>=16,'answers are saved')
+    g.click('[data-mode=fatiha]'); g.wait_for_function(f'__mics>{m0}',timeout=5000); check(True,'the microphone comes back for the voice'); g.click('#listen'); g.wait_for_function("document.querySelector('#ayah .on')",timeout=8000); check(True,'al-Dossari plays and the words light up'); g.wait_for_timeout(1800); g.screenshot(path=f'{SHOT}/{name.split()[0]}-reciter.png')
     g.wait_for_function("document.getElementById('head').textContent.startsWith('Now recite')",timeout=15000); check(True,'he stops at the end of the ayah')
     for c,want in [('L_same.raw',True),('L_lowslow.raw',True),('L_rough.raw',True),('L_flat.raw',False),('L_upside.raw',False)]:
         r=attempt(c); check(r and r['ok'] and r['passed']==want,f'ayah 2 {c[2:-4]}: {r and r["score"]}, {r and r["head"]}'); g.screenshot(path=f'{SHOT}/{name.split()[0]}-{c[:-4]}.png')
@@ -55,7 +84,7 @@ def run(engine,name,w,h,touch):
     check(True,'all eight pieces of al-Fatiha start')
     g.click('#turn'); g.wait_for_timeout(300); g.click('#turn'); g.wait_for_timeout(200); check('could not hear' in g.inner_text('#head'),'a silent turn is explained')
     m=g.evaluate('__mics'); g.evaluate("__n.stop()"); g.wait_for_timeout(2500); check(g.evaluate('__mics')>m,'a dead microphone is restarted'); r=attempt('L_same.raw'); g.locator('#lessons button').nth(0).click(); r=attempt('L_same.raw'); check(r['ok'] and r['passed'],'and it still works afterwards')
-    n=g.evaluate('__trainer.store.log.length'); g.reload(); check(g.inner_text('#startTitle')=='Welcome back' and g.evaluate('__trainer.store.log.length')==n,f'progress is kept after reopening, {n} tries'); g.click('#findHome'); g.wait_for_selector('#app:not([hidden])',timeout=6000)
+    n=g.evaluate('__trainer.store.log.length'); g.reload(); g.click('#earFirst'); g.wait_for_timeout(200); check(g.is_visible('#ear') and g.evaluate('__trainer.store.ear.length')>=16,'the ear pages open without a microphone, with the answers kept'); g.reload(); check(g.inner_text('#startTitle')=='Welcome back' and g.evaluate('__trainer.store.log.length')==n,f'progress is kept after reopening, {n} tries'); g.click('#findHome'); g.wait_for_selector('#app:not([hidden])',timeout=6000)
     check(not g.evaluate('document.documentElement.scrollWidth>innerWidth'),'nothing runs off the side'); check(not e,'no errors in the page '+str(e[:3])); b.close()
 with sync_playwright() as p:
     only=os.environ.get('ONLY','')

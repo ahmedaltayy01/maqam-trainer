@@ -7,29 +7,48 @@
 <meta name="theme-color" content="#E9F0F2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@500&family=Readex+Pro:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <main id="start" class="start">
   <h1 id="startTitle"></h1>
   <p id="startText"></p>
   <button id="findHome" class="primary" type="button">Turn on the microphone</button>
+  <button id="earFirst" type="button">Train my ear first, no microphone</button>
   <div id="homeBox" class="meter" aria-hidden="true"><span id="homeBar"></span></div>
   <p id="homeMsg" aria-live="polite">When it is on, hum one low, relaxed note for three seconds.</p>
   <p class="small">Your recordings stay on this device. Stop if your throat hurts, and see your GP if you have been hoarse for more than three weeks.</p>
-  <p class="small">Version 7</p>
+  <p class="small">Version 8</p>
 </main>
 
 <main id="app" class="app" hidden>
   <header>
     <div class="tabs" role="group" aria-label="Mode">
+      <button type="button" data-mode="ear">Ear</button>
       <button type="button" data-mode="lab">Pitch Lab</button>
       <button type="button" data-mode="hijaz">Hijaz</button>
       <button type="button" data-mode="fatiha">al-Fatiha</button>
     </div>
   </header>
   <div id="lessons" class="lessons" role="group" aria-label="Lesson"></div>
-  <div class="cols">
+  <div id="ear" class="cols" hidden>
+    <section>
+      <h1 id="earTitle"></h1>
+      <p id="earHint" class="hint"></p>
+      <div class="card">
+        <canvas id="earChart" role="img" aria-label="The reciter's pitch line, shown after you answer"></canvas>
+        <p id="earWho" class="small"></p>
+      </div>
+      <div id="earAnswers" class="answers" role="group" aria-label="Answers"></div>
+      <div id="earControls" class="controls"></div>
+    </section>
+    <section class="coach" aria-live="polite">
+      <h2 id="earHead"></h2>
+      <p id="earBody"></p>
+      <p id="earProgress" class="small"></p>
+    </section>
+  </div>
+  <div id="voice" class="cols">
     <section>
       <h1 id="title"></h1>
       <p id="hint" class="hint"></p>
@@ -42,7 +61,7 @@
       <div id="controls" class="controls">
         <button type="button" id="listen">Listen</button>
         <button type="button" id="turn" class="primary">Your turn</button>
-        <button type="button" id="slow" aria-pressed="false" hidden>Slower</button>
+        <button type="button" id="slow" aria-pressed="false">Slower</button>
         <button type="button" id="replay" disabled>Hear my last try</button>
         <button type="button" id="hide" aria-pressed="false">Hide line</button>
       </div>
@@ -52,16 +71,19 @@
       <p id="body"></p>
       <dl id="facts"></dl>
       <label class="check"><input type="checkbox" id="speak"> Read the coaching aloud</label>
-      <p id="credit" class="small" hidden>Recitation: Yasser al-Dossari, taraweeh 1434 AH, played from <a href="https://yaldosry.com/taraweeh/7" target="_blank" rel="noopener">yaldosry.com</a>. The coach checks your melody only. For tajweed, recite to a teacher.</p>
+      <p id="credit" class="small" hidden>Recitation: <span id="creditWho"></span>, played from <a id="creditSite" target="_blank" rel="noopener"></a>. The coach checks your melody only. For tajweed, recite to a teacher.</p>
       <p id="progress" class="small"></p>
       <button type="button" id="reHome" class="plain">Change home</button>
     </section>
   </div>
 </main>
-<script src="detector.js?v=7"></script>
-<script src="data.js?v=7"></script>
-<script src="fatiha.js?v=7"></script>
-<script src="coach.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="detector.js?v=8"></script>
+<script src="data.js?v=8"></script>
+<script src="fatiha.js?v=8"></script>
+<script src="coach.js?v=8"></script>
+<script src="player.js?v=8"></script>
+<script src="ear_data.js?v=8"></script>
+<script src="ear.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
