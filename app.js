@@ -77,8 +77,8 @@
   let finding = !store.home || !store.level; // homes saved before the room check need one more hum
   $('findHome').onclick = async () => {
     const msg = $('homeMsg');
+    if (!finding) { open(); return; } // the plan itself needs no microphone; the voice pages switch it on
     try { await mic(); } catch (e) { msg.textContent = micProblem(e); return; }
-    if (!finding) { open(); return; }
     $('findHome').disabled = true; msg.textContent = 'Stay quiet for a moment, so I can hear the room.';
     let got = [], loud = [], began = performance.now(), prev = began, held = 0, quiet = [], room = 0, ear = Detector.follower(3);
     const one = ({ r: raw, at: now }) => {
