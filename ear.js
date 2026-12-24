@@ -101,7 +101,7 @@
     const c = $('earControls'); c.textContent = '';
     if (quiz) {
       if (state === 'idle') { c.append(button(q ? 'Play again' : 'Play', () => q ? sound(q, kind) : next(), 'primary')); if (q) c.append(button('Skip', next)); }
-      else if (state === 'loading') { const b = button('Loading', null, 'primary'); b.disabled = true; c.append(b); }
+      else if (state === 'loading') { const b = button('Loading', null, 'primary'); b.disabled = true; c.append(b); if (kind === 'asking' && !said) c.append(button('Skip', next)); }
       else if (state === 'asking') { c.append(button('Play again', () => sound(q, 'asking')), button('Skip', next)); }
       else {
         c.append(button('Next', next, 'primary'), button('Hear it again', () => sound(q, state === 'meeting' ? 'meeting' : 'answered')));

@@ -16,21 +16,22 @@
     const gone = () => job !== mine || refused || a.error;
     const fail = () => { if (job !== mine) return false; const e = refused || new Error('no recitation'); stop(); throw e; };
     a.muted = true; load(url); if (a.paused || a.ended) start();
-    // On a weak connection a recording can arrive broken or with no length. Fetch it again before giving up.
+    // A recording can arrive broken, with no length, or simply never start. Three tries, each with a fresh copy.
     for (let again = 0; ; again++) {
-      const got = await until(() => gone() || a.readyState >= 1, 12000); if (job !== mine || refused) return fail();
-      if (got && !a.error && a.duration > at) break;
+      if (again) { a.src = url + '#' + again; a.load(); start(); await until(() => gone() || a.readyState < 1, 200); }
+      const known = await until(() => gone() || a.readyState >= 1, 8000); if (job !== mine || refused) return fail();
+      if (known && !a.error && a.duration > at) {
+        a.playbackRate = rate || 1; a.volume = 1; a.currentTime = at; let asked = performance.now();
+        const sounding = () => {
+          if (gone()) return true; const t = a.currentTime; if (!a.seeking && !a.paused && t > at + 0.02 && t < at + 3) return true;
+          if (performance.now() - asked > 1500 && a.readyState >= 2) { asked = performance.now(); if (a.paused) start(); else if (!a.seeking) a.currentTime = at + 0.001; } // a nudge for a player that is ready but stands still
+          return false;
+        };
+        const sounds = await until(sounding, 7000); if (job !== mine || refused) return fail();
+        if (sounds && !a.error) break;
+      }
       if (again === 2) return fail();
-      a.src = url + '#' + (again + 1); a.load(); start(); await until(() => gone() || a.readyState < 1, 200);
     }
-    a.playbackRate = rate || 1; a.volume = 1; a.currentTime = at;
-    let asked = performance.now();
-    const sounding = () => {
-      if (gone()) return true; const t = a.currentTime; if (!a.seeking && !a.paused && t > at + 0.02 && t < at + 3) return true;
-      if (performance.now() - asked > 1500 && a.readyState >= 2) { asked = performance.now(); if (a.paused) start(); else if (!a.seeking) a.currentTime = at + 0.001; } // a nudge for a player that is ready but stands still
-      return false;
-    };
-    if (!(await until(sounding, 15000)) || gone()) return fail();
     a.muted = false; mine.ready = true; return true;
   }
   // Seconds into the stretch, or null while it is loading or stopped. Call it often: it also ends the stretch on time.
