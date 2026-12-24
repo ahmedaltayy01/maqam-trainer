@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#E9F0F2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@500&family=Readex+Pro:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <main id="start" class="start">
@@ -18,19 +18,39 @@
   <div id="homeBox" class="meter" aria-hidden="true"><span id="homeBar"></span></div>
   <p id="homeMsg" aria-live="polite">When it is on, hum one low, relaxed note for three seconds.</p>
   <p class="small">Your recordings stay on this device. Stop if your throat hurts, and see your GP if you have been hoarse for more than three weeks.</p>
-  <p class="small">Version 8</p>
+  <p class="small">Version 9</p>
 </main>
 
 <main id="app" class="app" hidden>
   <header>
     <div class="tabs" role="group" aria-label="Mode">
+      <button type="button" data-mode="today">Today</button>
       <button type="button" data-mode="ear">Ear</button>
-      <button type="button" data-mode="lab">Pitch Lab</button>
-      <button type="button" data-mode="hijaz">Hijaz</button>
+      <button type="button" data-mode="lab">Pitch</button>
+      <button type="button" data-mode="maqam">Maqam</button>
       <button type="button" data-mode="fatiha">al-Fatiha</button>
     </div>
   </header>
+  <div id="part" class="part" hidden>
+    <div><strong id="partName"></strong><span id="partCount" class="small" aria-live="polite"></span></div>
+    <button type="button" id="partNext"></button>
+    <div id="partDots" class="dots" aria-hidden="true"></div>
+  </div>
+  <div id="maqams" class="lessons" role="group" aria-label="Maqam" hidden></div>
   <div id="lessons" class="lessons" role="group" aria-label="Lesson"></div>
+  <div id="today" class="cols" hidden>
+    <section>
+      <h1 id="todayTitle"></h1>
+      <p id="todayHint" class="hint"></p>
+      <ol id="parts"></ol>
+      <button type="button" id="todayGo" class="primary"></button>
+    </section>
+    <section class="coach">
+      <h2>Your week</h2>
+      <dl id="week"></dl>
+      <p id="weekText" class="small"></p>
+    </section>
+  </div>
   <div id="ear" class="cols" hidden>
     <section>
       <h1 id="earTitle"></h1>
@@ -77,13 +97,15 @@
     </section>
   </div>
 </main>
-<script src="detector.js?v=8"></script>
-<script src="data.js?v=8"></script>
-<script src="fatiha.js?v=8"></script>
-<script src="coach.js?v=8"></script>
-<script src="player.js?v=8"></script>
-<script src="ear_data.js?v=8"></script>
-<script src="ear.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="detector.js?v=9"></script>
+<script src="data.js?v=9"></script>
+<script src="fatiha.js?v=9"></script>
+<script src="coach.js?v=9"></script>
+<script src="player.js?v=9"></script>
+<script src="ear_data.js?v=9"></script>
+<script src="ear.js?v=9"></script>
+<script src="plan.js?v=9"></script>
+<script src="today.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

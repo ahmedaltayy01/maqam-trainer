@@ -1,16 +1,19 @@
 (function () {
   const $ = (id) => document.getElementById(id);
+  const TODAY = { id: 'today', mode: 'today', title: 'Today', line: null };
   const FREE = { id: 'free', mode: 'lab', title: 'See your voice', hint: 'Hum, slide or recite. The line follows you live.', line: null };
   const SONGS = FATIHA.pieces.map((p) => ({ ...p, mode: 'fatiha', hint: 'Copy how his voice moves. Any height and any pace are fine.', audio: FATIHA.audio, home: FATIHA.home, who: 'Yasser al-Dossari', src: 'taraweeh 1434 AH' }));
   const EARS = Ear.GAMES.map((x) => ({ ...x, mode: 'ear' }));
   const isLesson = (l) => !!l.line;
-  const ALL = [...EARS, FREE, ...LESSONS, ...SONGS], KEY = 'maqam-trainer-v1';
+  const needsMic = (l) => l.mode !== 'ear' && l.mode !== 'today';
+  const MAQAMS = { hijaz: 'Hijaz', kurd: 'Kurd' }, tabOf = (l) => MAQAMS[l.mode] ? 'maqam' : l.mode;
+  const ALL = [TODAY, ...EARS, FREE, ...LESSONS, ...SONGS], KEY = 'maqam-trainer-v1';
   let store = { home: 0, log: [], speak: false, ear: [], earLevel: 2 };
   try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
   const known = (l) => l.v >= 7; // scores from before version 7 were judged differently
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
 
-  let revived = 0, micNode, tapNode, slow = false, loud = 0, ctx, stream, rec, lastUrl, busy = '', lesson = FREE, hidden = false;
+  let revived = 0, micNode, tapNode, slow = false, loud = 0, ctx, stream, rec, lastUrl, busy = '', lesson = TODAY, hidden = false;
   let track = Detector.listener(), air = Detector.airMeter(), airs = [], view = { lo: -400, hi: 900 }, trail = [], tip = null, attempt = null, result = null;
 
   let opening = null; // two quick taps must not open the microphone twice
@@ -21,7 +24,7 @@
     if (stream && stream.getAudioTracks()[0].readyState === 'live') return;
     // Phone clean up filters bend pitch and volume, so ask for the raw microphone.
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    if (lesson.mode === 'ear' && !$('app').hidden) { micOff(); return; } // he went to the ear pages while it was opening
+    if (!needsMic(lesson) && !$('app').hidden) { micOff(); return; } // he went to a page without a microphone while it was opening
     untap(); micNode = ctx.createMediaStreamSource(stream); // kept in a variable: Safari can drop an unreferenced one and go silent
     await tap(); track = Detector.listener(store.level); air = Detector.airMeter();
   }
@@ -107,8 +110,8 @@
 
   function startPage() {
     $('startTitle').textContent = finding ? "Let's find your home" : 'Welcome back';
-    $('startText').textContent = finding ? 'Home is the sound you start from and come back to. Everything the coach teaches is measured from it, so it should be easy for you to hold.' : 'Your home is saved, so you can go straight in.';
-    $('findHome').textContent = finding ? 'Turn on the microphone' : 'Start practising'; $('homeBox').hidden = !finding; $('homeMsg').textContent = finding ? 'When it is on, hum one low, relaxed note for three seconds.' : '';
+    $('startText').textContent = finding ? 'Home is the sound you start from and come back to. Everything the coach teaches is measured from it, so it should be easy for you to hold.' : 'Your home is saved and today\'s plan is ready.';
+    $('findHome').textContent = finding ? 'Turn on the microphone' : 'Open today\'s plan'; $('homeBox').hidden = !finding; $('homeMsg').textContent = finding ? 'When it is on, hum one low, relaxed note for three seconds.' : '';
   }
 
   const base = () => lesson.line ? lesson.home : store.home;
@@ -116,10 +119,16 @@
   function stopSound() { if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); Reciter.stop(); if (lesson.line) lightWord(-1); }
   const player = new Audio(); // the learner's own last try
 
+  // On a phone the buttons float over the page. Moves the page just enough that something is not behind them.
+  function reveal(id) {
+    if (!matchMedia('(max-width:899px)').matches) return;
+    requestAnimationFrame(() => { const over = $(id).getBoundingClientRect().bottom + 12 - $('controls').getBoundingClientRect().top; if (over > 0) window.scrollBy({ top: over, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); });
+  }
+
   // ---- Listen, copy, coach
   async function listen() {
     if (busy === 'turn') return;
-    if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); const mine = lesson; attempt = null; result = null; busy = 'listen'; buttons();
+    if (window.speechSynthesis) speechSynthesis.cancel(); player.pause(); const mine = lesson; attempt = null; result = null; busy = 'listen'; buttons(); reveal('level');
     say('Listen to ' + lesson.who, 'Follow the words and the blue line. Hear where it leaves home and where it comes back.');
     try { await Reciter.play(lesson.audio, lesson.at, Coach.duration(lesson), slow ? 0.75 : 1); }
     catch (e) {
@@ -132,7 +141,7 @@
     if (busy === 'turn') { finish(); return; }
     stopSound(); try { await mic(); } catch (e) { say('Microphone needed', micProblem(e)); return; }
     busy = 'turn'; result = null; attempt = { start: 0, last: 0, armed: performance.now() + 200, frames: [], airs: [], shift: 0 }; track.record();
-    say('Go when you are ready', 'Follow the moving dot if it helps, or take your own time. It stops when you do.'); buttons();
+    say('Go when you are ready', 'Follow the moving dot if it helps, or take your own time. It stops when you do.'); buttons(); reveal('level');
     try { const chunks = []; rec = new MediaRecorder(stream); rec.ondataavailable = (e) => chunks.push(e.data); rec.onstop = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType })); buttons(); }; rec.start(); } catch (e) { rec = null; }
   }
   function finish() {
@@ -141,9 +150,9 @@
     busy = ''; if (lesson.line) lightWord(-1);
     result = Coach.review(clean.map((f) => ({ t: (f.at - t0) / 1000, c: Detector.cents(f.hz, key), clear: f.clear, rms: f.rms })), lesson, Coach.normal(store.log.filter(known)));
     say(result.head, result.body, result.facts);
-    if (result.ok) { store.log.push({ v: 8, at: Date.now(), id: lesson.id, score: result.score, passed: result.passed, moves: result.moves, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); }
+    if (result.ok) { store.log.push({ v: 8, at: Date.now(), id: lesson.id, score: result.score, passed: result.passed, moves: result.moves, shake: result.shake, clear: result.clear, seconds: result.seconds, hidden }); store.log = store.log.slice(-3000); save(); Today.update(); }
     if (store.speak && window.speechSynthesis) { const u = new SpeechSynthesisUtterance((result.head + '. ' + result.body).replace(/[\u0600-\u06FF\s]*[\u0600-\u06FF]/g, ' that word')); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); }
-    buttons(); progress();
+    buttons(); progress(); reveal('body');
   }
 
   // ---- Drawing
@@ -189,7 +198,7 @@
     const total = Coach.duration(lesson), used = attempt && !result && attempt.frames.length ? attempt.frames[attempt.frames.length - 1].t * PACE() : 0;
     const span = Math.max(total, used) + 0.1, x = (t) => 16 + t / span * (W - 32);
     // faint lanes for the steps of the lesson, named in words
-    const lanes = lesson.mode === 'lab' ? [] : [[-190, 'below home'], [105, 'small step'], [375, 'leap'], [490, 'top']];
+    const lanes = lesson.mode === 'lab' ? [] : lesson.mode === 'kurd' ? [[-200, 'below home'], [95, 'close step'], [300, 'second step'], [500, 'top']] : [[-190, 'below home'], [105, 'small step'], [375, 'leap'], [490, 'top']];
     const used2 = new Set(); lanes.forEach(([c, n]) => { if (used2.has(c) || c < lo + 40 || c > hi - 20) return; used2.add(c); line(c, '#D3DFE3', 1.5, [2, 7]); });
     if (result && result.mark) { const p = x(Math.max(0, result.mark.a)), q = Math.min(W - 6, Math.max(x(result.mark.b), p + 60)); g.fillStyle = '#FBE3D1'; g.beginPath(); g.rect(p, 4, q - p, H - 8); g.fill(); line(0, '#10262B', 2); }
     const showing = !hidden || busy !== 'turn';
@@ -215,7 +224,7 @@
 
   function loop() {
     requestAnimationFrame(loop);
-    if ($('app').hidden || lesson.mode === 'ear') return;
+    if ($('app').hidden || !needsMic(lesson)) return;
     if (stream && ctx) {
       const now = performance.now(), key = isLesson(lesson) ? base() : store.home, news = heard();
       if (!document.hidden && busy !== 'listen' && now - Math.min(lastSound, lastChunk) > 1500 && now - revived > 5000) { revived = now; revive(); draw(); return; }
@@ -266,30 +275,33 @@
     $('progress').textContent = today.length + (today.length === 1 ? ' try' : ' tries') + ' today, ' + today.filter((l) => l.passed).length + ' with the right movement.' + (mine.length ? ' Here: best ' + Math.max(...mine.map((l) => l.score)) + ', last ' + mine[mine.length - 1].score + ' out of 100.' : '');
     if (result && result.ok) { $('score').hidden = false; $('score').textContent = result.score; $('score').className = result.passed ? 'pass' : 'work'; } else $('score').hidden = true;
   }
-  // The ear pages need no microphone. Switching it off there also lets an iPhone play the recitation at full quality.
+  // Today and the ear pages need no microphone. Switching it off there also lets an iPhone play the recitation at full quality.
   function micOff() { if (!stream) return; untap(); stream.getTracks().forEach((t) => t.stop()); stream = null; if (ctx) ctx.suspend().catch(() => {}); }
   function choose(l) {
     stopSound(); if (busy === 'turn' && rec && rec.state !== 'inactive') rec.stop();
     const ear = l.mode === 'ear'; busy = ''; lesson = l;
-    if (!ear && finding) { Ear.close(); startPage(); $('app').hidden = true; $('start').hidden = false; return; } // home comes first
+    if (needsMic(l) && finding) { Ear.close(); startPage(); $('app').hidden = true; $('start').hidden = false; return; } // home comes first
     trail = []; tip = null; airs = []; attempt = result = null; lastUrl = null;
-    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === l.mode));
-    const box = $('lessons'); box.textContent = '';
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === tabOf(l)));
+    const which = $('maqams'); which.textContent = ''; which.hidden = tabOf(l) !== 'maqam';
+    Object.entries(MAQAMS).forEach(([m, name]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.setAttribute('aria-pressed', m === l.mode); b.onclick = () => choose(pickUp(Plan.PATH.filter((id) => ALL.find((x) => x.id === id).mode === m))); which.append(b); });
+    const box = $('lessons'); box.textContent = ''; box.hidden = l.mode === 'today';
     ALL.filter((x) => x.mode === l.mode).forEach((x) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = x.title; b.setAttribute('aria-pressed', x === l); b.onclick = () => choose(x); box.append(b); if (x === l) requestAnimationFrame(() => { box.scrollLeft = b.offsetLeft - box.offsetLeft - 12; }); });
-    $('voice').hidden = ear; if (ear) { micOff(); Ear.open(l.id); return; }
-    Ear.close(); if (!stream) mic().catch((e) => say('Microphone needed', micProblem(e)));
+    $('voice').hidden = !needsMic(l); if (!needsMic(l)) micOff(); if (ear) Ear.open(l.id); else Ear.close(); Today.moved(l.id); window.scrollTo(0, 0); if (!needsMic(l)) return;
+    if (!stream) mic().catch((e) => say('Microphone needed', micProblem(e)));
     view = rest(l); $('copyKey').hidden = !l.line;
     const words = $('ayah'); words.hidden = !l.line; words.textContent = '';
     if (l.line) { l.words.forEach((w, i) => { const s = document.createElement('span'); s.textContent = w[0]; words.append(s, i < l.words.length - 1 ? ' ' : ''); }); Reciter.load(l.audio); }
-    $('credit').hidden = !l.line; if (l.line) { const site = new URL(l.audio).hostname; $('creditWho').textContent = l.who + ', ' + l.src; $('creditSite').textContent = site.includes('altilawat') ? 'yaldosry.com' : site.replace(/^(www|media)\./, ''); $('creditSite').href = site.includes('altilawat') ? FATIHA.page : l.audio; }
+    $('credit').hidden = !l.line; if (l.line) { const site = new URL(l.audio).hostname; $('creditWho').textContent = l.who + ', ' + l.src; $('creditSite').textContent = site.includes('altilawat') ? 'yaldosry.com' : site.replace(/^(www|media)\./, ''); $('creditSite').href = site.includes('altilawat') ? 'https://yaldosry.com/taraweeh/' + l.audio.match(/(\d+)\.mp3/)[1] : l.audio; }
     $('title').textContent = l.title; $('hint').textContent = l.hint;
     if (l.line) say('Listen, then recite', 'Press Listen to hear ' + l.who + '. Then press Your turn and recite the same words, at any height that is easy for you.');
     else say('This is your detector', 'Hold an open sound like aah, eeh or mmm and watch how level the line stays. Letters with no pitch of their own, like ف and ق, show as dots, and the line picks up again on the vowel.');
     buttons(); progress();
   }
-  async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson.mode === 'ear' ? FREE : lesson); }
+  const pickUp = (ids) => ALL.find((l) => l.id === Plan.nextOf(store, ids)); // where he left off
+  async function open() { $('start').hidden = true; $('app').hidden = false; choose(lesson); }
   $('earFirst').onclick = () => { $('start').hidden = true; $('app').hidden = false; choose(lesson.mode === 'ear' ? lesson : EARS[0]); };
-  document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => choose(ALL.find((l) => l.mode === b.dataset.mode)));
+  document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { const m = b.dataset.mode; choose(m === 'maqam' ? pickUp(Plan.PATH) : m === 'fatiha' ? pickUp(Plan.PIECES) : ALL.find((l) => l.mode === m)); });
   $('turn').onclick = turn; $('listen').onclick = listen;
   $('replay').onclick = () => { stopSound(); player.src = lastUrl; player.play(); };
   $('slow').onclick = () => { slow = !slow; if (busy === 'listen') Reciter.speed(slow ? 0.75 : 1); buttons(); };
@@ -298,9 +310,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (busy === 'turn') finish(); else if (busy === 'listen') { stopSound(); busy = ''; buttons(); } return; }
     // Coming back from another app, iPhones pause the sound system and can end the microphone.
-    if (ctx && lesson.mode !== 'ear' && !$('app').hidden) mic().catch(() => say('The microphone stopped', 'Press Your turn to switch it back on.'));
+    if (ctx && needsMic(lesson) && !$('app').hidden) mic().catch(() => say('The microphone stopped', 'Press Your turn to switch it back on.'));
   });
-  Ear.init(store, save); startPage();
+  const GROUP = { ear: 'Ear', lab: 'Voice, warm up', hijaz: 'Voice, Hijaz', kurd: 'Voice, Kurd', fatiha: 'Voice, al-Fatiha' };
+  Today.init({ store, save, go: (id) => choose(ALL.find((l) => l.id === id)), about: (id) => { const l = ALL.find((x) => x.id === id); return { title: l.title, group: GROUP[l.mode] }; } });
+  Ear.init(store, save, Today.update); startPage();
   window.__trainer = { get busy() { return busy; }, get shift() { return attempt && attempt.shift; }, get store() { return store; }, get result() { return result; } };
   loop();
 })();

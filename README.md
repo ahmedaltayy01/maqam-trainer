@@ -12,8 +12,8 @@ Personal web app that trains the voice and coaches Quranic maqamat by ear. Built
 - It is Quran: play whole phrases from pause to pause, never a piece of a word. Files on mazameer.com open with about five seconds of spoken announcement, so nothing may start before 5.3 seconds there.
 
 ## Files
-detector.js pitch detector, room gate and the follower that keeps the line from jumping. coach.js compares the shape of an attempt with the model. player.js plays a stretch of a recitation. ear.js and ear_data.js ear training. data.js voice exercises. fatiha.js al-Fatiha. app.js microphone, voice pages and navigation. tools/ how the data files were made, with tools/sources.json listing every labelled recitation that was measured (it expects working copies in /tmp/src).
-Tests: node test.js, node hold_test.js, then audit_e2e.py, which goes through every lesson and button in Chrome's and Safari's engines with a real voice (CLIPS and MAP point to local files that are never stored here; ONLY=c, s or d picks one setup; SLOW=6 imitates a slow phone). Run the audit before every release. build.py makes one file for trying offline.
+detector.js pitch detector, room gate and the follower that keeps the line from jumping. coach.js compares the shape of an attempt with the model. player.js plays a stretch of a recitation. ear.js and ear_data.js ear training. data.js voice exercises. plan.js and today.js the daily plan. fatiha.js al-Fatiha. app.js microphone, voice pages and navigation. tools/ how the data files were made, with tools/sources.json listing every labelled recitation that was measured (it expects working copies in /tmp/src).
+Tests: node test.js, node hold_test.js, node plan_test.js, then audit_e2e.py, which goes through every lesson and button in Chrome's and Safari's engines with a real voice (CLIPS and MAP point to local files that are never stored here; ONLY=c, s or d picks one setup; SLOW=6 imitates a slow phone). Run the audit before every release. build.py makes one file for trying offline.
 
 ## How judging works
 Movement is what counts: each move between held levels must go the right way and be about 0.6 to 1.6 times the size. Any starting height and any pace are fine. In recitation only moves of 150 or more can fail an attempt. The finished line is drawn on the model's clock, green where the movement was right.
@@ -33,8 +33,13 @@ When releasing, raise ?v= in index.html and build.py and the Version line on the
 2. DONE: al-Fatiha ayat 2 to 7 with al-Dossari's Hijaz (fatiha.js holds measurements, the page plays the audio from yaldosry.com). Any starting height is accepted. Limits adapt to the learner after six tries. iPhone fixes.
 3. DONE: full audit. Continuous listening, judging by movement, new follower.
 4. DONE: ear training on real recitation (higher or lower, home or hanging, meet the maqamat, which maqam). The voice exercises now copy real reciters too, and the made up guide voice is gone.
-5. NEXT: a short daily plan that mixes ear and voice, and Kurd or Bayati for the voice (al-Dossari recites Kurd on yaldosry.com 634, 657, 698 and 801).
-6. al-Fatiha murattal with madd timing. everyayah.com folder Yasser_Ad-Dussary_128kbps allows apps to analyse its audio; its al-Fatiha measures as Bayati. Then the other maqamat, al-A'la, the short surahs and the branches.
+5. DONE: Today, a daily plan of five short parts (plan.js chooses and counts, today.js shows it), a week summary, and Kurd for the voice with al-Dossari. A whole shape that is right now passes even if one move is a little small or large.
+6. NEXT: keeping progress safe and moving it between phone and PC (it is stored in one browser only), then Bayati for the voice.
+7. al-Fatiha murattal with madd timing. everyayah.com folder Yasser_Ad-Dussary_128kbps allows apps to analyse its audio; its al-Fatiha measures as Bayati. Then the other maqamat, al-A'la, the short surahs and the branches.
+
+## The daily plan
+Ear, warm up, one maqam exercise, one piece of al-Fatiha, ear. An exercise counts as learned when two of its last three tries had the right movement; the next one in PATH (plan.js) then takes its place, and when all are learned the one left alone longest comes back. To add a maqam: exercises in data.js with its own mode, its name in MAQAMS and its lanes in app.js, its ids at the end of PATH.
+On phones Listen and Your turn float at the bottom; reveal() in app.js moves the page so that the line and the advice are never behind them.
 
 ## To tune on a real voice
 coach.js: RANGE 90, SHAKE 16 (24 where the melody moves), and the 0.6 to 1.6 in judge().

@@ -21,7 +21,7 @@
     { id: 'which', title: 'Which maqam', hint: 'Listen, then say which maqam it is. A new one joins when your ear is ready.' }
   ];
   const NEED = 8, OF = 10; // right answers out of the last ten before it gets harder
-  let store, save, game = null, q = null, state = 'idle', said = null, options = [], introduce = [], recent = [], shown = null, turn = {}, isOpen = false, note = '', kind = '';
+  let store, save, answered = () => {}, game = null, q = null, state = 'idle', said = null, options = [], introduce = [], recent = [], shown = null, turn = {}, isOpen = false, note = '', kind = '';
   // state: idle, loading, asking, answered, meeting
 
   const log = (g) => store.ear.filter((x) => x.g === g), last = (g, n) => log(g).slice(-n);
@@ -77,7 +77,7 @@
       const l = log('which').filter((x) => x.n === names).slice(-OF);
       if (names < ORDER.length && l.length >= OF && l.filter((x) => x.ok).length >= NEED) { store.earLevel = names + 1; const m = ORDER[names]; introduce = [m]; note = m; body = 'Your ear is ready for ' + m + '. Press Next to hear it.'; }
     }
-    save(); say(head, body); page();
+    save(); say(head, body); page(); answered();
   }
   function example(m, like) { // another maqam, by the same reciter where there is one, so only the maqam changes
     const all = EAR.maqam.filter((x) => x.m === m), same = all.filter((x) => like && x.who === like.who); return fresh(same.length ? same : all);
@@ -145,7 +145,7 @@
 
   root.Ear = {
     GAMES, ORDER,
-    init(s, f) { store = s; save = f; if (!Array.isArray(store.ear)) store.ear = []; },
+    init(s, f, t) { store = s; save = f; if (t) answered = t; if (!Array.isArray(store.ear)) store.ear = []; },
     open(id) {
       Reciter.stop(); game = GAMES.find((x) => x.id === id) || GAMES[0]; q = shown = said = null; options = []; state = 'idle'; note = kind = '';
       introduce = game.id === 'which' && !log('which').length ? ORDER.slice(0, 2) : [];

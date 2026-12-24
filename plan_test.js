@@ -1,0 +1,24 @@
+// The daily plan: what it chooses, how it counts, and that days are the learner's own days. Run: node plan_test.js
+const P = require('./plan.js'), L = require('./data.js'), F = require('./fatiha.js'), E = require('./ear_data.js'); let bad = 0;
+const say = (ok, what) => { if (!ok) bad++; console.log(ok ? 'pass' : 'FAIL', what); };
+const H = 36e5, D = 24 * H, now = new Date(2026, 11, 24, 19, 0).getTime(), S = () => ({ log: [], ear: [] });
+const ids = (p) => p.steps.map((s) => s.id).join(' '), v = (id, passed, at) => ({ v: 9, id, passed, at, score: passed ? 90 : 40 }), e = (g, ok, at) => ({ g, ok, at });
+const known = new Set([...L.map((l) => l.id), ...F.pieces.map((p) => p.id)]); say([...P.PATH, ...P.WARM, ...P.PIECES].every((x) => known.has(x)), 'every voice part exists'); say(F.pieces.length === P.PIECES.length, 'all of al-Fatiha is covered');
+let s = S(), p = P.make(s, now); say(ids(p) === 'move hold hijaz1 fatiha1 which', 'a new learner: ' + ids(p));
+say(P.next(s, p) === 0 && !P.finished(s, p), 'starts with the ear');
+for (let i = 0; i < 4; i++) s.ear.push(e('move', i % 2 === 0, now + i)); say(P.count(s, p, 0) === 4 && !P.done(s, p, 0), 'four answers are not five'); s.ear.push(e('move', false, now + 5)); say(P.done(s, p, 0) && P.next(s, p, 0) === 1, 'wrong answers count too, then on to the voice');
+s.log.push(v('hold', true, now - H)); say(P.count(s, p, 1) === 0, 'tries from before the plan do not count');
+s.log.push(v('hold', false, now + 6), v('hold', false, now + 7)); say(P.done(s, p, 1) && P.next(s, p, 1) === 2, 'failed tries still finish a part');
+p.skip.push(2); say(P.next(s, p, 1) === 3, 'a skipped part is passed over');
+for (let i = 0; i < 3; i++) s.log.push(v('fatiha1', true, now + 10 + i)); for (let i = 0; i < 6; i++) s.ear.push(e('which', true, now + 20 + i)); say(P.next(s, p, 4) === -1 && P.finished(s, p), 'finished with one part skipped');
+p = P.make(S(), now); p.skip = [0, 1, 2, 3, 4]; say(!P.finished(S(), p), 'skipping everything is not finishing');
+s = S(); ['hijaz1', 'hijaz2'].forEach((id) => { for (let i = 0; i < 3; i++) s.log.push(v(id, i > 0, now - D + i)); }); say(P.make(s, now).steps[2].id === 'hijaz3', 'learned exercises move him on');
+P.PATH.slice(0, 4).forEach((id) => { for (let i = 0; i < 3; i++) s.log.push(v(id, true, now - D + 10 + i)); }); say(P.make(s, now).steps[2].id === 'kurd1', 'after Hijaz comes Kurd');
+P.PATH.forEach((id, k) => { for (let i = 0; i < 3; i++) s.log.push(v(id, true, now - (id === 'hijaz3' ? 1 : 9) * D + 1e6 * k + i)); }); s.log.sort((a, b) => a.at - b.at); say(P.PATH.includes(P.make(s, now).steps[2].id) && P.make(s, now).steps[2].id !== 'hijaz3', 'when all are learned, an old one comes back: ' + P.make(s, now).steps[2].id);
+s = S(); s.log.push({ v: 7, id: 'hijaz1', passed: true, at: now - D }, { v: 7, id: 'hijaz1', passed: true, at: now - D }, { v: 7, id: 'fatiha1', passed: true, at: now - D }, { v: 7, id: 'fatiha1', passed: true, at: now - D }); say(ids(P.make(s, now)) === 'move hold hijaz1 fatiha2 which', 'tries at the old computer voice do not count, al-Fatiha tries do');
+s = S(); for (let i = 0; i < 10; i++) s.ear.push(e('move', true, now - D), e('home', i < 5, now - D)); say(P.make(s, now).steps[0].id === 'home', 'the weaker ear game comes first');
+p = P.make(s, now); say(P.fits(p, now + H) && !P.fits(p, now + 6 * H) && !P.fits(null, now) && !P.fits({ day: p.day }, now), 'a new plan after midnight');
+s = S(); say(P.streak(s, now) === 0, 'no practice, no streak'); [0, 1, 2, 4].forEach((d) => s.ear.push(e('move', true, now - d * D))); say(P.streak(s, now) === 3 && P.streak(s, now + D) === 3 && P.streak(s, now + 2 * D) === 0, 'days in a row');
+const spring = new Date(2026, 2, 30, 0, 30).getTime(); s = S(); [new Date(2026, 2, 28, 12), new Date(2026, 2, 29, 12), new Date(2026, 2, 30, 0, 10)].forEach((d) => s.ear.push(e('move', true, d.getTime()))); say(P.streak(s, spring) === 3, 'days in a row over the clock change');
+s = S(); s.log.push(v('hold', true, now - D), v('hold', false, now - D), v('hold', false, now - 9 * D)); s.ear.push(e('move', true, now - 2 * D)); const w = P.week(s, now); say(w.now.voice === 2 && w.now.right === 1 && w.now.days === 2 && w.before.voice === 1 && w.before.right === 0, 'this week and the one before');
+say(E.move.length >= 10, 'enough questions'); console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);

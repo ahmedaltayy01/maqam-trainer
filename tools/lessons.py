@@ -9,12 +9,17 @@ INFO=dict(hold=('lab','Hold one level','Keep the sound level through the whole p
  hijaz1=('hijaz','The small step','Hijaz begins by barely leaving home, then coming back.','Al Imran 8',80),
  hijaz2=('hijaz','The leap','A small step, then the wide jump that makes it Hijaz.','al-Mu\'minun 87',None),
  hijaz3=('hijaz','All the way up','Home, up to the top step, and down again.','al-Nisa 69',None),
- hijaz4=('hijaz','Return home','From the top, down through the leap and the small step.','Yunus 27',None))
+ hijaz4=('hijaz','Return home','From the top, down through the leap and the small step.','Yunus 27',None),
+ kurd1=('kurd','Walk down to home','Two calm steps down, and the last one is the close step that leans on home.','al-An\'am 5',80),
+ kurd2=('kurd','Stop just above home','Jump to the top, come down, and rest on the close step without going home.','al-An\'am 3',80),
+ kurd3=('kurd','Up, then all the way home','A small climb first, then down past every step to home.','Hud 55',None),
+ kurd4=('kurd','Rise from below','Come up from under home, stay on the close step, then lean back onto home.','al-An\'am 2',80))
 homes=dict(hold=None,slide=None,down=None)
-P={(p['id'],p['a']):p for p in json.load(open('phr2.json'))}
-HK=dict(hold=('bay055',0.0),slide=('nah092',95.35),down=('bay267',5.67),hijaz1=('hij012',38.59),hijaz2=('hij022',96.14),hijaz3=('hij032',81.32),hijaz4=('hij249',34.33))
+P={(p['id'],p['a']):p for p in json.load(open('kurdp.json'))+json.load(open('phr2.json'))}
+HK=dict(hold=('bay055',0.0),slide=('nah092',95.35),down=('bay267',5.67),hijaz1=('hij012',38.59),hijaz2=('hij022',96.14),hijaz3=('hij032',81.32),hijaz4=('hij249',34.33),kurd1=('dos634',53.58),kurd2=('dos634',40.16),kurd3=('dos657',96.67),kurd4=('dos634',24.32))
 def nm(c,mode):
     if mode=='lab': return 'home' if abs(c)<70 else 'the top' if c>250 else 'the way up' if c>0 else 'the low part'
+    if mode=='kurd': return min([(-400,'the lowest part'),(-200,'the step below home'),(0,'home'),(95,'the close step'),(300,'the second step'),(500,'the top step'),(720,'the high part')],key=lambda n:abs(n[0]-c))[1]
     return min([(-190,'the step below home'),(0,'home'),(110,'the small step'),(380,'the leap'),(490,'the top step'),(700,'the high part')],key=lambda n:abs(n[0]-c))[1]
 L=[]
 for k,(mode,title,hint,src,least) in INFO.items():
@@ -23,6 +28,8 @@ for k,(mode,title,hint,src,least) in INFO.items():
     ok=np.where(~np.isnan(x))[0];s,e=ok[0]/100,ok[-1]/100;s=max(0,s-.06);at=a+s
     e=min(e,s+4.66) if k=='hold' else e;g=np.arange(s,e+.001,.04);ln=np.interp(g,ok/100,x[ok]);H=[]
     q5=np.pad(ln,3,'edge');ln=np.array([np.median(q5[i:i+7]) if abs(ln[i]-np.median(q5[i:i+7]))>120 else ln[i] for i in range(len(ln))])   # single stray readings
+    if mode=='kurd':   # a dip or jump shorter than about a third of a second is a consonant closing, not a step of the melody
+        q9=np.pad(ln,6,'edge');md=np.array([np.median(q9[i:i+13]) for i in range(len(ln))]);gd=np.abs(ln-md)<85;gd[0]=gd[-1]=True;ln=np.interp(np.arange(len(ln)),np.where(gd)[0],ln[gd])
     for h in holds(x,16,34):
         if h[0]/100<e-.1: H.append([h[0]/100,h[1]/100,h[2]])
     if k=='hold': gd=np.abs(ln)<90;ln=np.interp(np.arange(len(ln)),np.where(gd)[0],ln[gd])   # the dips where he closes a consonant are not melody

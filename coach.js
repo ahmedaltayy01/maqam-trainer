@@ -121,7 +121,10 @@
     const score = Math.round(100 * (moves.length ? 0.7 * shape + 0.2 * fit + 0.1 * steady : 0.35 + 0.65 * steady));
 
     // One thing to work on: the biggest move that did not come out. In recited words the small ornaments never fail an attempt.
-    const must = moves.filter((m) => !m.ok && Math.abs(m.want) >= (lesson.least || 150)).sort((a, b) => Math.abs(b.want) * (1 - b.mark) - Math.abs(a.want) * (1 - a.mark)), miss = must[0];
+    const must = moves.filter((m) => !m.ok && Math.abs(m.want) >= (lesson.least || 150)).sort((a, b) => Math.abs(b.want) * (1 - b.mark) - Math.abs(a.want) * (1 - a.mark));
+    // When the whole shape is right and a move is only a little small or large, it passes, with a word about that move.
+    const nearly = must.length && score >= 85 && must.every((m) => m.how === 'too small' || m.how === 'too big') ? must[0] : null, miss = nearly ? null : must[0];
+    if (nearly) line.forEach((p) => { p.good = true; });
     const word = (h) => lesson.words[h.word][0], on = (h) => word(h) ? 'on ' + word(h) : 'at ' + h.name, to = (h) => word(h) || h.name;
     let head, body, mark = null;
     if (miss) {
@@ -133,7 +136,7 @@
       head = shaky.v <= 12 ? 'Very steady' : shaky.v <= limit ? 'Good, steady hold' : 'Keep it level'; body = shaky.v <= limit ? 'That is the control you need for every long madd.' : 'The line wobbled. Take a lower breath, use less volume, and let the air run evenly.';
     } else {
       const close = moves.every((m) => m.how === 'close'), all = moves.every((m) => m.ok); head = close ? 'Excellent, that matches' : 'Good, the movement is right';
-      body = shaky.v > limit ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, hold the long sounds a little steadier.' : last < total * 0.6 ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, stretch the long vowels a little more.' : close ? 'Try it with the line hidden, so your ear does the work.' : 'It does not need to be exact. Repeat it a few times and it will tighten up by itself.';
+      body = nearly ? 'The whole shape came out. Next time, let ' + to(nearly.to) + (nearly.how === 'too small' ? ' go a little further ' : ' stop a little earlier ') + (nearly.want > 0 ? 'on the way up.' : 'on the way down.') : shaky.v > limit ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, hold the long sounds a little steadier.' : last < total * 0.6 ? (all ? 'Every move' : 'The main moves') + ' went the right way. Next, stretch the long vowels a little more.' : close ? 'Try it with the line hidden, so your ear does the work.' : 'It does not need to be exact. Repeat it a few times and it will tighten up by itself.';
     }
     const right = moves.filter((m) => m.ok).length;
     const facts = {}; if (moves.length) facts.moves = right + ' of ' + moves.length + ' right';

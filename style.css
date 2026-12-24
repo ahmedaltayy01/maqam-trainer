@@ -29,6 +29,26 @@ header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-i
 .lessons{display:flex;gap:8px;overflow-x:auto;padding:3px;margin:-3px}
 .lessons button{border-color:#A9BBC1;color:#10262B;white-space:nowrap;flex:none}
 .lessons button[aria-pressed=true]{border-color:#10262B;background:#fff}
+.away{display:none!important}
+#maqams button{min-height:40px;border:0;border-radius:10px;padding:0 14px;color:#45595E}
+#maqams button[aria-pressed=true]{background:#D3DFE3;color:#10262B;font-weight:600}
+.part{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto;gap:10px 14px;align-items:center;background:#fff;border-radius:18px;padding:12px 12px 12px 16px;box-shadow:0 2px 10px rgba(16,38,43,.08)}
+.part div:first-child{display:flex;flex-direction:column}
+.part strong{font-weight:600}
+.part button{min-height:44px}
+.part button.primary{min-height:44px;font-size:16px}
+.dots{grid-column:1/-1;display:flex;gap:6px}
+.dots i{flex:1;height:6px;border-radius:3px;background:#D3DFE3}
+.dots i.now{background:#8FB0DA}
+.dots i.full{background:#0B7A5B}
+#parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#parts button{width:100%;min-height:64px;display:flex;align-items:center;gap:14px;text-align:left;background:#fff;border-color:#fff;color:#10262B;border-radius:18px;padding:8px 16px}
+#parts .mark{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#D3DFE3;font-weight:600}
+#parts .done .mark{background:#0B7A5B;color:#fff}
+#parts .name{flex:1;font-size:16px}
+#parts small{display:block;font-size:14px;font-weight:400;color:#45595E}
+#parts .count{color:#45595E;font-size:14px}
+#week:empty{display:none}
 .cols{display:grid;gap:22px}
 .cols>section{min-width:0;display:flex;flex-direction:column;gap:14px}
 .hint{color:#45595E;margin-top:-10px}
@@ -70,6 +90,7 @@ dd.fix{color:#A84306}
   .answers{grid-template-columns:repeat(4,1fr)}
   .controls{display:flex}
 }
+
 /* On a phone the coach's words sit right under the line, above the buttons. */
 @media(max-width:899px){
   .cols{display:flex;flex-direction:column;gap:14px}
@@ -78,8 +99,13 @@ dd.fix{color:#A84306}
   #body,#earBody{margin-top:-8px}
   .answers{order:2}
   .controls{order:2}
+  /* Listen and Your turn stay in reach at the bottom; the smaller buttons under them come with a scroll. */
+  #controls{position:sticky;bottom:calc(-112px + env(safe-area-inset-bottom));z-index:1;background:#E9F0F2;padding:8px 0;margin:-8px 0}
+  #chart{height:220px}
   #earProgress,#facts,.check,#progress,#credit,#reHome{order:3}
   .tabs{flex:1}
-  .tabs button{flex:1;padding:0 6px}
+  .tabs button{flex:1 1 auto;padding:0 6px;font-size:14.5px;white-space:nowrap}
+  #today .coach h2{margin-top:8px}
   #reHome{align-self:flex-start}
 }
+@media(max-width:359px){.tabs button{font-size:13px;padding:0 3px}}
